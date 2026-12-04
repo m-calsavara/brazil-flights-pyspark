@@ -1,0 +1,29 @@
+# Data (download with scripts/download_data.py; don't commit large CSVs)
+data/*
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# Spark
+spark-warehouse/
+metastore_db/
+derby.log
+*.crc
+
+# GCP: never commit credentials
+*.json.key
+gcp/.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+.ipynb_checkpoints/

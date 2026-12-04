@@ -1,0 +1,4 @@
+Sigla ICAO Empresa Aérea;Número Voo;Código Autorização (DI);Código Tipo Linha;Sigla ICAO Aeroporto Origem;Sigla ICAO Aeroporto Destino;Partida Prevista;Partida Real;Chegada Prevista;Chegada Real;Situação Voo;Código Justificativa
+AAA;1001;0;N;SBGR;SBRJ;05/01/2025 08:00;05/01/2025 08:30;05/01/2025 09:00;05/01/2025 09:35;Realizado;
+BBB;2001;0;N;SBBR;SBSV;12/01/2025 18:00;12/01/2025 17:58;12/01/2025 20:00;12/01/2025 19:50;Realizado;
+;9999;0;N;SBBR;SBSV;12/01/2025 19:00;;12/01/2025 21:00;;N/A;
