@@ -3,6 +3,7 @@ from functools import reduce
 
 import pytest
 from pyspark.sql import functions as F
+from pyspark.sql.types import TimestampNTZType
 
 from flights.bronze import read_vra_file
 from flights.silver import to_timestamp, transform_silver
@@ -27,6 +28,8 @@ def flight(df, number, month):
         ("2026-09-11 16:30:00", datetime(2026, 9, 11, 16, 30)),
         ("2026-09-11 16:30", datetime(2026, 9, 11, 16, 30)),
         ("05/01/2025 08:00", datetime(2025, 1, 5, 8, 0)),  # January 5th, NOT May 1st
+        # 2018-11-04 00:30 did not exist in Sao Paulo (DST jumped 00:00 -> 01:00); must not shift
+        ("04/11/2018 00:30", datetime(2018, 11, 4, 0, 30)),
         ("garbage", None),
         (None, None),
     ],
@@ -34,6 +37,12 @@ def flight(df, number, month):
 def test_to_timestamp(spark, text, expected):
     df = spark.createDataFrame([(text,)], "value string")
     assert df.select(to_timestamp("value").alias("ts")).first().ts == expected
+
+
+def test_to_timestamp_has_no_time_zone(spark):
+    # wall-clock semantics: the result must not depend on the machine's or session's time zone
+    df = spark.createDataFrame([("2026-09-11 16:30",)], "value string")
+    assert isinstance(df.select(to_timestamp("value")).schema[0].dataType, TimestampNTZType)
 
 
 def test_canonical_columns_across_formats(silver):
