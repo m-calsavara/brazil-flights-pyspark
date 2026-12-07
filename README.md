@@ -121,8 +121,11 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 
 The ANAC files are not "just read and go". The pipeline handles:
 
-- **An extra line on top**: line 1 is `Atualizado em: ...` (last updated); the real header is on line 2.
-- **A UTF-8 BOM** glued to the first column name.
+- **Files are not all alike**: some files start with an `Atualizado em: ...` (last updated) line and a UTF-8 BOM
+  glued to the first column name; the 2025 files have neither (header on line 1). Bronze filters that line
+  and strips the BOM only when present, so both layouts work.
+- **Look-alike columns**: the 2025 files have both `Sigla ICAO Empresa Aérea` (the code, e.g. `AZU`) and
+  `Empresa Aérea` (the airline's name). Only the code is mapped to `airline`; a test guards against mixing them.
 - **Column names that differ across years** (e.g. `Sigla ICAO Aeroporto Origem` vs `ICAO Aeródromo Origem`).
   When years are combined both versions coexist; Silver merges them with `coalesce`.
 - **Different timestamp formats**: `dd/MM/yyyy HH:mm` in older files and ISO with up to 9 fractional digits
@@ -131,10 +134,29 @@ The ANAC files are not "just read and go". The pipeline handles:
   at month end appear in the previous month's file.
 - **Correct denominators**: % cancelled uses *scheduled* flights; % delayed uses *completed* flights.
 - **Delayed = departure more than 15 min after schedule** (the international on-time standard).
+  ANAC's own categories treat up to **30 min** as on time, so our delay rates are stricter than ANAC's.
+- **Flights without a schedule are kept**: about 2.7% of completed flights (Jan-Mar 2025) have no scheduled
+  time. They are all non-regular operations (`Código DI` other than `0`), such as returns to the origin
+  airport. They are real flights, so Silver keeps them (flag `has_schedule`); Gold leaves them out of
+  punctuality metrics, because a flight with no schedule cannot be on time or late.
+- **Cross-check against the source**: the files also carry ANAC's own delay category (`Situação Partida`).
+  The `anac_crosscheck` Gold table rebuilds that category from our delay calculation and measures agreement:
+  99.7% to 100% per category in Jan-Mar 2025, with mismatches only at the exact boundaries (31, 61, 121 min).
 - **Gold scope**: domestic passenger flights only (line type `N`); cargo flights are excluded.
 - **Idempotency**: reprocessing a month replaces only that month's partition (`partitionOverwriteMode=dynamic`).
 - **Source values stay in Portuguese** (e.g. flight status `REALIZADO`/`CANCELADO`); all code and output
   column names are in English.
+
+### Known limitations
+
+- **No delay reasons**: the `Justificativa` column exists in the 2025 files but is empty in every row, so the
+  pipeline cannot explain *why* a flight was late or cancelled.
+- **Some implausible dates**: 172 completed flights (0.07%, Jan-Mar 2025) show a departure more than 24 h
+  away from schedule. Some look real (multi-day delays of international flights), others are clearly typos
+  (e.g. a flight "31 days late" that departed 5 min early in the wrong month), and the two can't be told
+  apart reliably. Silver keeps the published values and flags them (`delay_outlier`); Gold still counts them
+  as completed flights but leaves them out of delay metrics (`delay_outliers` column shows how many).
+  It matters: that single typo pushed one airline's January average delay from -7.8 to +302 minutes.
 
 ## Results
 

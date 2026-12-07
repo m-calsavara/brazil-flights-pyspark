@@ -20,8 +20,8 @@ def paths(fixtures, tmp_path) -> Paths:
 
 
 def test_full_pipeline(spark, paths):
-    assert run_bronze(spark, paths.raw, paths.bronze) == 9
-    assert run_silver(spark, paths.bronze, paths.silver).count() == 7
+    assert run_bronze(spark, paths.raw, paths.bronze) == 12
+    assert run_silver(spark, paths.bronze, paths.silver).count() == 9
     run_gold(spark, paths.silver, paths.gold)
 
     for table in GOLD_TABLES:
@@ -34,4 +34,4 @@ def test_full_pipeline(spark, paths):
 def test_rerun_does_not_duplicate(spark, paths):
     """Running Bronze twice must give the same result (idempotent pipeline)."""
     run_bronze(spark, paths.raw, paths.bronze)
-    assert run_bronze(spark, paths.raw, paths.bronze) == 9
+    assert run_bronze(spark, paths.raw, paths.bronze) == 12

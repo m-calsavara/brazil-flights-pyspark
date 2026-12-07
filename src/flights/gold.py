@@ -5,6 +5,8 @@ Questions:
   2. Which departure airports have the most delays?                  -> airport_punctuality
   3. At what hour and weekday do delays concentrate?                 -> delays_by_hour_weekday
   4. Which routes are the most problematic each month?               -> route_ranking
+Validation:
+  5. Does our delay calculation agree with ANAC's own categories?    -> anac_crosscheck
 """
 
 from collections.abc import Callable
@@ -15,26 +17,37 @@ from pyspark.sql import functions as F
 from flights.config import GOLD_LINE_TYPES, MIN_ROUTE_FLIGHTS
 
 
+def reliable(column: str) -> Column:
+    """The column's value, or null for flights whose delay is an outlier (|delay| > 24 h).
+    Aggregations such as avg and count(column) ignore nulls, so outliers simply drop out."""
+    return F.when(~F.col("delay_outlier"), F.col(column))
+
+
 def punctuality_metrics() -> list[Column]:
     """Metrics shared by several tables.
-    Mind the denominators: % cancelled uses SCHEDULED flights; % delayed uses COMPLETED flights."""
+    Mind the denominators: % cancelled uses SCHEDULED flights; % delayed uses COMPLETED flights
+    with a reliable delay. Outliers still count as completed flights: the flight happened,
+    only its recorded time is doubtful."""
     completed = F.sum(F.col("completed").cast("int"))
     cancelled = F.sum(F.col("cancelled").cast("int"))
-    delayed = F.sum(F.col("delayed").cast("int"))
+    delay = reliable("departure_delay_min")
+    delayed = F.sum(reliable("delayed").cast("int"))
     return [
         F.count(F.lit(1)).alias("scheduled_flights"),
         completed.alias("completed_flights"),
         cancelled.alias("cancelled_flights"),
+        F.sum(F.col("delay_outlier").cast("int")).alias("delay_outliers"),
         F.round(100 * cancelled / F.count(F.lit(1)), 2).alias("pct_cancelled"),
-        F.round(100 * delayed / completed, 2).alias("pct_delayed"),
-        F.round(F.avg("departure_delay_min"), 1).alias("avg_delay_min"),
+        F.round(100 * delayed / F.count(delay), 2).alias("pct_delayed"),
+        F.round(F.avg(delay), 1).alias("avg_delay_min"),
         # the median is less sensitive to a few flights with huge delays
-        F.round(F.percentile_approx("departure_delay_min", 0.5), 1).alias("median_delay_min"),
+        F.round(F.percentile_approx(delay, 0.5), 1).alias("median_delay_min"),
     ]
 
 
 def filter_scope(silver: DataFrame) -> DataFrame:
-    return silver.filter(F.col("line_type").isin(GOLD_LINE_TYPES))
+    """Domestic passenger flights that had a schedule (punctuality needs a scheduled time)."""
+    return silver.filter(F.col("line_type").isin(GOLD_LINE_TYPES) & F.col("has_schedule"))
 
 
 def airline_punctuality(silver: DataFrame) -> DataFrame:
@@ -62,8 +75,8 @@ def delays_by_hour_weekday(silver: DataFrame) -> DataFrame:
         .groupBy("weekday", "scheduled_hour")
         .agg(
             F.count(F.lit(1)).alias("completed_flights"),
-            F.round(100 * F.avg(F.col("delayed").cast("int")), 2).alias("pct_delayed"),
-            F.round(F.avg("departure_delay_min"), 1).alias("avg_delay_min"),
+            F.round(100 * F.avg(reliable("delayed").cast("int")), 2).alias("pct_delayed"),
+            F.round(F.avg(reliable("departure_delay_min")), 1).alias("avg_delay_min"),
         )
         .orderBy("weekday", "scheduled_hour")
     )
@@ -82,17 +95,52 @@ def route_ranking(silver: DataFrame, min_flights: int = MIN_ROUTE_FLIGHTS) -> Da
     return by_route.withColumn("rank", F.row_number().over(window)).orderBy("ref_month", "rank")
 
 
+def anac_delay_category(delay: Column) -> Column:
+    """ANAC's departure category, rebuilt from OUR delay in minutes.
+    Boundaries inferred from the 2025 data: < 0 early, 0-30 on time, then 30-60, 60-120, 120-240, > 240.
+    Note that ANAC counts up to 30 min as on time, while our `delayed` flag uses 15 min."""
+    return (
+        F.when(delay < 0, "Antecipado")
+        .when(delay <= 30, "Pontual")
+        .when(delay <= 60, "Atraso 30-60")
+        .when(delay <= 120, "Atraso 60-120")
+        .when(delay <= 240, "Atraso 120-240")
+        .otherwise("Atraso > 240")
+    )
+
+
+def anac_crosscheck(silver: DataFrame) -> DataFrame:
+    """Validation table: how often our delay calculation lands in the same category ANAC published.
+    Covers every line type, because it checks the calculation, not a business question."""
+    checked = silver.filter(
+        F.col("completed") & F.col("anac_departure_status").isNotNull() & F.col("departure_delay_min").isNotNull()
+    ).withColumn("match", anac_delay_category(F.col("departure_delay_min")) == F.col("anac_departure_status"))
+    return (
+        checked.groupBy("ref_month", "anac_departure_status")
+        .agg(
+            F.count(F.lit(1)).alias("flights"),
+            F.sum(F.col("match").cast("int")).alias("matching_flights"),
+            F.round(100 * F.avg(F.col("match").cast("int")), 2).alias("pct_agreement"),
+            F.min("departure_delay_min").alias("min_delay_min"),
+            F.percentile_approx("departure_delay_min", 0.5).alias("median_delay_min"),
+            F.max("departure_delay_min").alias("max_delay_min"),
+        )
+        .orderBy("ref_month", "median_delay_min")
+    )
+
+
 GOLD_TABLES: dict[str, Callable[[DataFrame], DataFrame]] = {
     "airline_punctuality": airline_punctuality,
     "airport_punctuality": airport_punctuality,
     "delays_by_hour_weekday": delays_by_hour_weekday,
     "route_ranking": route_ranking,
+    "anac_crosscheck": anac_crosscheck,
 }
 
 
 def run_gold(spark: SparkSession, source: str, target_for: Callable[[str], str]) -> None:
     """target_for: function that takes a table name and returns its path (Paths.gold)."""
-    silver = spark.read.parquet(source).cache()  # read 4 times: caching avoids re-reading from disk
+    silver = spark.read.parquet(source).cache()  # read once per table: caching avoids re-reading
     for name, build in GOLD_TABLES.items():
         table = build(silver)
         # Gold tables are small: a single file is easier to load into BigQuery or open with pandas

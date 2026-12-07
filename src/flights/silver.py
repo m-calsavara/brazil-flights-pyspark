@@ -8,7 +8,7 @@ from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from flights.columns import CANONICAL_COLUMNS, find_columns
-from flights.config import DELAY_THRESHOLD_MIN
+from flights.config import DELAY_THRESHOLD_MIN, MAX_PLAUSIBLE_DELAY_MIN
 
 NULL_MARKERS = ["", "null", "NULL", "N/A", "n/a", "NA"]
 
@@ -77,9 +77,11 @@ def minutes_between(start: str, end: str) -> Column:
 
 
 def compute_delays(df: DataFrame) -> DataFrame:
-    """Delay in minutes (negative = early). Only meaningful for completed flights."""
+    """Delay in minutes (negative = early). Only meaningful for completed flights
+    that had a scheduled time (has_schedule); otherwise the delay stays null."""
     return (
-        df.withColumn(
+        df.withColumn("has_schedule", F.col("scheduled_departure").isNotNull())
+        .withColumn(
             "departure_delay_min",
             F.when(F.col("completed"), minutes_between("scheduled_departure", "actual_departure")),
         )
@@ -88,6 +90,11 @@ def compute_delays(df: DataFrame) -> DataFrame:
             F.when(F.col("completed"), minutes_between("scheduled_arrival", "actual_arrival")),
         )
         .withColumn("delayed", F.col("departure_delay_min") > DELAY_THRESHOLD_MIN)
+        # Silver keeps the value as published; Gold decides what to do with it
+        .withColumn(
+            "delay_outlier",
+            F.coalesce(F.abs(F.col("departure_delay_min")) > MAX_PLAUSIBLE_DELAY_MIN, F.lit(False)),
+        )
         .withColumn(
             "actual_duration_min",
             F.when(F.col("completed"), minutes_between("actual_departure", "actual_arrival")),
@@ -96,21 +103,31 @@ def compute_delays(df: DataFrame) -> DataFrame:
 
 
 def add_time_dimensions(df: DataFrame) -> DataFrame:
-    """Columns that make analysis by day, hour and weekday easy."""
+    """Columns that make analysis by day, hour and weekday easy.
+    Date and weekday fall back to the actual departure for flights without a schedule."""
+    departure = F.coalesce("scheduled_departure", "actual_departure")
     return (
-        df.withColumn("flight_date", F.to_date("scheduled_departure"))
+        df.withColumn("flight_date", F.to_date(departure))
         .withColumn("scheduled_hour", F.hour("scheduled_departure"))
         # dayofweek: 1 = Sunday ... 7 = Saturday
-        .withColumn("weekday", F.dayofweek("scheduled_departure"))
+        .withColumn("weekday", F.dayofweek(departure))
         .withColumn("route", F.concat_ws("-", "origin", "destination"))
     )
 
 
 def drop_invalid_and_duplicates(df: DataFrame) -> DataFrame:
-    """A flight without airline or scheduled time cannot be analyzed.
-    The same flight (airline + number + route + scheduled time) may appear only once."""
-    return df.filter(F.col("airline").isNotNull() & F.col("scheduled_departure").isNotNull()).dropDuplicates(
-        ["airline", "flight_number", "origin", "destination", "scheduled_departure"]
+    """A flight needs an airline and at least one departure time (scheduled or actual).
+
+    Non-regular operations (DI code != 0, e.g. extra flights) are completed WITHOUT a scheduled
+    time. They are real flights, so Silver keeps them; Gold leaves them out of punctuality
+    metrics, which need a schedule. The same flight (airline + number + route + departure time,
+    scheduled or else actual) may appear only once."""
+    departure = F.coalesce("scheduled_departure", "actual_departure")
+    return (
+        df.filter(F.col("airline").isNotNull() & departure.isNotNull())
+        .withColumn("_departure_key", departure)
+        .dropDuplicates(["airline", "flight_number", "origin", "destination", "_departure_key"])
+        .drop("_departure_key")
     )
 
 

@@ -26,7 +26,8 @@ def normalize_columns(df: DataFrame) -> DataFrame:
 
 # canonical name -> source variants seen so far (after normalize_name)
 ALIASES: dict[str, list[str]] = {
-    "airline": ["sigla_icao_empresa_aerea", "icao_empresa_aerea", "empresa_aerea"],
+    # NOT "empresa_aerea": in the real files that column is the airline NAME, not its ICAO code
+    "airline": ["sigla_icao_empresa_aerea", "icao_empresa_aerea"],
     "flight_number": ["numero_voo", "numero_do_voo"],
     "di_code": ["codigo_autorizacao_di", "codigo_di", "codigo_autorizacao"],
     "line_type": ["codigo_tipo_linha", "tipo_linha"],
@@ -38,6 +39,9 @@ ALIASES: dict[str, list[str]] = {
     "actual_arrival": ["chegada_real"],
     "status": ["situacao_voo", "situacao"],
     "justification_code": ["codigo_justificativa", "justificativa"],
+    # ANAC's own delay category ("Pontual", "Atraso 30-60"...), used to cross-check our delay calculation
+    "anac_departure_status": ["situacao_partida"],
+    "anac_arrival_status": ["situacao_chegada"],
 }
 
 CANONICAL_COLUMNS = list(ALIASES)

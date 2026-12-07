@@ -38,6 +38,11 @@ class Paths:
 # 15 minutes is the international standard for on-time performance.
 DELAY_THRESHOLD_MIN = 15
 
+# A departure more than 24 h away from schedule (late OR early) is flagged as `delay_outlier`.
+# In the real data these are a mix of genuine multi-day delays and date typos (e.g. the wrong month).
+# Since the two can't be told apart reliably, Gold leaves them out of delay metrics only.
+MAX_PLAUSIBLE_DELAY_MIN = 24 * 60
+
 # Line types included in the Gold tables.
 # "N" = domestic passenger flights (ANAC "linha nacional mista").
 GOLD_LINE_TYPES = ["N"]

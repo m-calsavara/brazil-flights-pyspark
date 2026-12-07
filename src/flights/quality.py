@@ -23,15 +23,23 @@ def default_rules() -> list[Rule]:
     # once a SparkSession exists.
     return [
         Rule("null_airline", F.col("airline").isNull(), critical=True),
-        Rule("null_scheduled_departure", F.col("scheduled_departure").isNull(), critical=True),
-        Rule("origin_equals_destination", F.col("origin") == F.col("destination")),
+        # Non-regular flights (DI != 0) may lack a schedule; regular ones (DI 0) never should.
+        # If this fires, a source column for "Partida Prevista" is probably missing from ALIASES.
+        Rule(
+            "regular_flight_without_schedule",
+            (F.col("di_code") == "0") & F.col("scheduled_departure").isNull(),
+            critical=True,
+        ),
+        # Only scheduled flights: unscheduled ones include returns to the origin (DI 3 in the 2025 data,
+        # median duration ~25 min), which legitimately have origin == destination.
+        Rule("origin_equals_destination", F.col("has_schedule") & (F.col("origin") == F.col("destination"))),
         Rule(
             "invalid_icao_code",
             ~F.col("origin").rlike("^[A-Z0-9]{4}$") | ~F.col("destination").rlike("^[A-Z0-9]{4}$"),
         ),
         Rule("completed_without_actual_departure", F.col("completed") & F.col("actual_departure").isNull()),
-        # A difference above 24 h is almost always a typo in the date
-        Rule("delay_over_24h", F.abs(F.col("departure_delay_min")) > 24 * 60),
+        # Real multi-day delays and date typos (see MAX_PLAUSIBLE_DELAY_MIN); Gold excludes them from delay metrics
+        Rule("delay_over_24h", F.col("delay_outlier")),
         Rule(
             "unknown_status",
             ~F.col("status").isin("REALIZADO", "CANCELADO") | F.col("status").isNull(),
@@ -59,6 +67,10 @@ def check_quality(df: DataFrame, rules: list[Rule] | None = None) -> dict[str, i
         status = "ok" if n == 0 else f"{n:,} ({pct:.2f}%)"
         print(f"  - {r.name:<36} [{level}] {status}")
 
+    # Silver drops rows without an airline BEFORE these checks, so a missing alias would leave
+    # zero rows and every rule would "pass". An empty dataset is itself a critical failure.
+    if total == 0:
+        raise DataQualityError("No rows to check: Silver is empty")
     failures = [r.name for r in rules if r.critical and report[r.name] > 0]
     if failures:
         raise DataQualityError(f"Critical rules violated: {failures}")

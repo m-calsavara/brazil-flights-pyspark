@@ -44,7 +44,7 @@ def test_read_file_skips_preamble_and_bom(spark, fixtures):
 
 def test_list_csv_files(spark, fixtures):
     files = list_csv_files(spark, str(fixtures))
-    assert len(files) == 2
+    assert len(files) == 3
     assert all(f.endswith(".csv") for f in files)
 
 

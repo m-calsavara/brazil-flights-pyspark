@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from functools import reduce
 
 import pytest
@@ -11,8 +11,9 @@ from flights.silver import to_timestamp, transform_silver
 
 @pytest.fixture
 def silver(spark, fixtures):
-    """Bronze of both test files (old and new formats) run through Silver."""
-    dfs = [read_vra_file(spark, str(fixtures / n)) for n in ["VRA_2026_09.csv", "VRA_2025_1.csv"]]
+    """Bronze of every test file (three formats) run through Silver."""
+    files = ["VRA_2026_09.csv", "VRA_2025_1.csv", "VRA_2025_03.csv"]
+    dfs = [read_vra_file(spark, str(fixtures / n)) for n in files]
     bronze = reduce(lambda a, b: a.unionByName(b, allowMissingColumns=True), dfs)
     return transform_silver(bronze).cache()
 
@@ -48,13 +49,14 @@ def test_to_timestamp_has_no_time_zone(spark):
 def test_canonical_columns_across_formats(silver):
     # the two files use different column names but end up in the same fields
     months = {r.ref_month for r in silver.select("ref_month").distinct().collect()}
-    assert months == {"2025-01", "2026-09"}
+    assert months == {"2025-01", "2025-03", "2026-09"}
     assert silver.filter(F.col("origin").isNull() | F.col("airline").isNull()).count() == 0
 
 
 def test_drops_duplicates_and_invalid_rows(silver):
-    # 6 rows in the new file (1 duplicate) + 3 in the old one (1 without airline) = 7 valid
-    assert silver.count() == 7
+    # 2026-09: 6 rows (1 duplicate) -> 5; 2025-01: 3 rows (1 without airline) -> 2;
+    # 2025-03: 3 rows (1 without airline code) -> 2. Total: 9 valid
+    assert silver.count() == 9
 
 
 def test_status_normalized(silver):
@@ -87,3 +89,31 @@ def test_time_dimensions(silver):
     assert f.scheduled_hour == 8
     assert f.weekday == 3  # 2026-09-01 is a Tuesday (1 = Sunday)
     assert f.route == "SBGR-SBRJ"
+
+
+def test_airline_is_icao_code_not_name(silver):
+    # the 2025 format also has "Empresa Aérea" (the airline NAME); it must never leak into `airline`
+    airlines = {r.airline for r in silver.filter(F.col("ref_month") == "2025-03").collect()}
+    assert airlines == {"AAA"}
+
+
+def test_unscheduled_flight_is_kept(silver):
+    # extra flight (DI 4): completed without a scheduled time. A real flight, so Silver keeps it.
+    extra = flight(silver, "Z1102", "2025-03")
+    assert extra.has_schedule is False
+    assert extra.completed is True
+    assert extra.departure_delay_min is None  # no schedule -> no delay
+    assert extra.flight_date == date(2025, 3, 10)  # falls back to the actual departure
+    assert extra.scheduled_hour is None
+
+
+def test_anac_status_columns(silver):
+    regular = flight(silver, "1101", "2025-03")
+    assert regular.has_schedule is True
+    assert regular.anac_departure_status == "Pontual"  # 20 min late: on time for ANAC (30 min)...
+    assert regular.delayed is True  # ...but delayed for our 15-min rule
+
+
+def test_delay_outlier_flag(silver):
+    assert flight(silver, "1002", "2026-09").delay_outlier is False  # 40 min late: plausible
+    assert flight(silver, "1003", "2026-09").delay_outlier is False  # cancelled: no delay, never an outlier
