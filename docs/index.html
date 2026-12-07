@@ -6,32 +6,18 @@
 <title>Brazil Flights 2025: punctuality of domestic flights</title>
 <meta name="description" content="How punctual were Brazil's domestic flights in 2025? Results of a PySpark pipeline over ANAC open data.">
 <style>
-  /* Palette: single-series charts use categorical slot 1 (validated for light and dark surfaces). */
+  /* Always dark. Single-series charts use categorical slot 1, dark step (validated against #191919). */
   :root {
-    color-scheme: light;
-    --page: #f9f9f9;
-    --surface-1: #ffffff;
-    --text-primary: #191919;
-    --text-secondary: #666666;
-    --series-1: #257de0;
-    --series-1-wash: rgba(37, 125, 224, 0.10);
-    --grid: #e7e7e7;
-    --axis: #c2c2c2;
-    --border: rgba(11, 11, 11, 0.10);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --page: #0b0b0b;
-      --surface-1: #191919;
-      --text-primary: #efefef;
-      --text-secondary: #9c9c9c;
-      --series-1: #338ced;
-      --series-1-wash: rgba(51, 140, 237, 0.10);
-      --grid: #303030;
-      --axis: #474747;
-      --border: rgba(255, 255, 255, 0.10);
-    }
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --series-1: #338ced;
+    --series-1-wash: rgba(51, 140, 237, 0.10);
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
   }
   * { box-sizing: border-box; }
   body {
@@ -70,7 +56,7 @@
   .tooltip {
     position: fixed; pointer-events: none; z-index: 10; display: none;
     background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
-    border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; box-shadow: 0 4px 16px rgba(0,0,0,0.5);
     max-width: 280px;
   }
   .tooltip .muted { color: var(--text-secondary); }

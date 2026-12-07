@@ -37,14 +37,14 @@ python -m http.server --directory docs
 
 ## Publish
 
-Once, on GitHub: **Settings → Pages → Build and deployment → Deploy from a branch**, branch `main`,
+Once, on GitHub: **Settings â†’ Pages â†’ Build and deployment â†’ Deploy from a branch**, branch `main`,
 folder `/docs`. After a minute the page is live at `https://<user>.github.io/brazil-flights-pyspark/`.
 Every push to `main` that changes `docs/` updates it.
 
 ## Design choices
 
 - **One color, no legend**: every chart shows a single measure (% delayed), so the chart title names it.
-  The color was checked for contrast in light and dark mode.
+  The color was checked for contrast against the dark surface.
 - **Accessible by default**: each chart has a hover/keyboard tooltip and a "Show data table" view;
-  the page follows the system's light/dark setting.
+  the page is always dark (colors validated against the dark surface).
 - **Selective labels**: values are printed only where the story is (extremes, rankings), not on every point.
