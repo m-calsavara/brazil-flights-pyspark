@@ -18,7 +18,7 @@ from flights.config import GOLD_LINE_TYPES, MIN_ROUTE_FLIGHTS
 
 
 def reliable(column: str) -> Column:
-    """The column's value, or null for flights whose delay is an outlier (|delay| > 24 h).
+    """The column's value, or null for flights whose delay is an outlier (see is_delay_outlier).
     Aggregations such as avg and count(column) ignore nulls, so outliers simply drop out."""
     return F.when(~F.col("delay_outlier"), F.col(column))
 

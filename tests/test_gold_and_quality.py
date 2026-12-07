@@ -24,7 +24,7 @@ def flight(
         "2026-09", airline, line_type, origin, destination, f"{origin}-{destination}",
         T if scheduled else None, T if completed else None, "CANCELADO" if cancelled else "REALIZADO",
         completed, cancelled, (delay_value > 15) if delay_value is not None else None, delay_value,
-        di_code, scheduled, anac_status, delay_value is not None and abs(delay_value) > 24 * 60,
+        di_code, scheduled, anac_status, delay_value is not None and not -180 < delay_value < 24 * 60,
     )
 
 

@@ -38,8 +38,8 @@ def default_rules() -> list[Rule]:
             ~F.col("origin").rlike("^[A-Z0-9]{4}$") | ~F.col("destination").rlike("^[A-Z0-9]{4}$"),
         ),
         Rule("completed_without_actual_departure", F.col("completed") & F.col("actual_departure").isNull()),
-        # Real multi-day delays and date typos (see MAX_PLAUSIBLE_DELAY_MIN); Gold excludes them from delay metrics
-        Rule("delay_over_24h", F.col("delay_outlier")),
+        # Date typos and real multi-day delays (limits in config.py); Gold excludes them from delay metrics
+        Rule("implausible_delay", F.col("delay_outlier")),
         Rule(
             "unknown_status",
             ~F.col("status").isin("REALIZADO", "CANCELADO") | F.col("status").isNull(),

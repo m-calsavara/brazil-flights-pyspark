@@ -8,7 +8,7 @@ from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from flights.columns import CANONICAL_COLUMNS, find_columns
-from flights.config import DELAY_THRESHOLD_MIN, MAX_PLAUSIBLE_DELAY_MIN
+from flights.config import DELAY_THRESHOLD_MIN, MAX_EARLY_DEPARTURE_MIN, MAX_LATE_DEPARTURE_MIN
 
 NULL_MARKERS = ["", "null", "NULL", "N/A", "n/a", "NA"]
 
@@ -76,6 +76,13 @@ def minutes_between(start: str, end: str) -> Column:
     return (F.unix_timestamp(end) - F.unix_timestamp(start)) / 60
 
 
+def is_delay_outlier(delay: Column) -> Column:
+    """True when a departure delay is implausible (see config). Null delay -> False.
+    Inclusive limits: exactly -1440 min ("same time, previous day") is a typical date typo."""
+    implausible = (delay <= -MAX_EARLY_DEPARTURE_MIN) | (delay >= MAX_LATE_DEPARTURE_MIN)
+    return F.coalesce(implausible, F.lit(False))
+
+
 def compute_delays(df: DataFrame) -> DataFrame:
     """Delay in minutes (negative = early). Only meaningful for completed flights
     that had a scheduled time (has_schedule); otherwise the delay stays null."""
@@ -91,10 +98,7 @@ def compute_delays(df: DataFrame) -> DataFrame:
         )
         .withColumn("delayed", F.col("departure_delay_min") > DELAY_THRESHOLD_MIN)
         # Silver keeps the value as published; Gold decides what to do with it
-        .withColumn(
-            "delay_outlier",
-            F.coalesce(F.abs(F.col("departure_delay_min")) > MAX_PLAUSIBLE_DELAY_MIN, F.lit(False)),
-        )
+        .withColumn("delay_outlier", is_delay_outlier(F.col("departure_delay_min")))
         .withColumn(
             "actual_duration_min",
             F.when(F.col("completed"), minutes_between("actual_departure", "actual_arrival")),

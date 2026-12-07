@@ -151,19 +151,37 @@ The ANAC files are not "just read and go". The pipeline handles:
 
 - **No delay reasons**: the `Justificativa` column exists in the 2025 files but is empty in every row, so the
   pipeline cannot explain *why* a flight was late or cancelled.
-- **Some implausible dates**: 172 completed flights (0.07%, Jan-Mar 2025) show a departure more than 24 h
-  away from schedule. Some look real (multi-day delays of international flights), others are clearly typos
-  (e.g. a flight "31 days late" that departed 5 min early in the wrong month), and the two can't be told
-  apart reliably. Silver keeps the published values and flags them (`delay_outlier`); Gold still counts them
-  as completed flights but leaves them out of delay metrics (`delay_outliers` column shows how many).
-  It matters: that single typo pushed one airline's January average delay from -7.8 to +302 minutes.
+- **Some implausible dates**: 0.11% of flights in 2025 (1,068) have a departure that cannot be right as
+  published. Most are date typos: departures "3 to 24 h early" cluster at exactly one day early (the actual
+  date is off by one), and one flight shows up "31 days late" after leaving 5 min early in the wrong month.
+  Others, a day or more late, may be real. Silver keeps the published values and flags them
+  (`delay_outlier`: 3 h or more early, or 24 h or more late); Gold still counts them as completed flights but
+  leaves them out of delay metrics (`delay_outliers` column shows how many). It matters: a single typo pushed
+  one small airline's January average delay from -7.8 to +302 minutes.
 
 ## Results
 
-> ✍️ *Fill in this section after running the pipeline on real data: 3 to 5 findings with numbers,
-> plus a chart or a link to a Looker Studio dashboard if possible. This is the part recruiters read most.*
+Full year **2025**: 1,006,113 flight records processed (every row of the 12 source files accounted for),
+of which **789,693 scheduled domestic passenger flights** are in scope. "Delayed" = departure more than
+15 min late, out of completed flights.
 
-- ...
+- **14.9% of domestic flights left late, and 1.77% were cancelled.** By ANAC's own, looser definition
+  (more than 30 min late) the delay rate is 7.4%. The median flight actually left 2 min *early*.
+- **GOL was the most punctual of the big three**: 12.9% delayed, vs 13.8% for Azul and 17.4% for LATAM.
+  Cancellations ranged from 1.1% (GOL) to 1.7% (LATAM); the regional Azul Conecta cancelled 13.5% of its flights.
+- **Delays snowball through the day**: 4.5% of 5 a.m. departures were late, against 20.0% at 5 p.m. and
+  22.6% at 10 p.m. Friday was the worst day (17.5%), Saturday and Sunday the best (about 12%).
+- **December was an outlier month**: 27.6% delayed, nearly double any other month of 2025 (11.3% to 16.6%).
+  The data does not say why: the delay-reason column is empty (see *Known limitations*).
+- **São Paulo/Guarulhos (GRU) stands out**: 24.6% of its departures were late, far above every other airport
+  with 20,000+ departures (next: Congonhas 16.8%, Confins 15.7%). The **8 most delayed routes** (min. 1,000 flights) all depart
+  from GRU, up to 34.6% on GRU → São Luís. Among the most reliable: Brasília ↔ Rio/Santos Dumont,
+  about 6% each way over 4,300+ flights.
+- **The pipeline agrees with the source**: rebuilding ANAC's own delay category from our calculation
+  matches in **99.97%** of 949,919 completed flights, all line types (`anac_crosscheck` table).
+
+*Yearly figures are aggregated from Silver with the same rules as the Gold tables (scope, exclusion of
+implausible delays); the Gold tables themselves are monthly.*
 
 ## Next steps
 

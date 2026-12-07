@@ -38,10 +38,15 @@ class Paths:
 # 15 minutes is the international standard for on-time performance.
 DELAY_THRESHOLD_MIN = 15
 
-# A departure more than 24 h away from schedule (late OR early) is flagged as `delay_outlier`.
-# In the real data these are a mix of genuine multi-day delays and date typos (e.g. the wrong month).
-# Since the two can't be told apart reliably, Gold leaves them out of delay metrics only.
-MAX_PLAUSIBLE_DELAY_MIN = 24 * 60
+# Departures this far from schedule are flagged as `delay_outlier`; Gold leaves them out of delay
+# metrics only. The limits are asymmetric because the data is (2025, domestic):
+#   - early: departures 1-3 h early are rare and tail off smoothly; beyond 3 h almost all sit at
+#     ~24 h early (the actual date is one day off, e.g. exactly -1440 min). A scheduled flight
+#     cannot leave hours early, so these are date typos.
+#   - late: multi-day delays can be real (e.g. aircraft grounded abroad), but a day or more late is
+#     also where typos land (one flight was "31 days late"). The two can't be told apart reliably.
+MAX_EARLY_DEPARTURE_MIN = 3 * 60
+MAX_LATE_DEPARTURE_MIN = 24 * 60
 
 # Line types included in the Gold tables.
 # "N" = domestic passenger flights (ANAC "linha nacional mista").

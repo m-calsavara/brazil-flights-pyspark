@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import TimestampNTZType
 
 from flights.bronze import read_vra_file
-from flights.silver import to_timestamp, transform_silver
+from flights.silver import is_delay_outlier, to_timestamp, transform_silver
 
 
 @pytest.fixture
@@ -117,3 +117,21 @@ def test_anac_status_columns(silver):
 def test_delay_outlier_flag(silver):
     assert flight(silver, "1002", "2026-09").delay_outlier is False  # 40 min late: plausible
     assert flight(silver, "1003", "2026-09").delay_outlier is False  # cancelled: no delay, never an outlier
+
+
+@pytest.mark.parametrize(
+    "delay, expected",
+    [
+        (-1440.0, True),  # "same time, previous day": the classic date typo
+        (-180.0, True),  # 3 h early: limit is inclusive
+        (-179.0, False),
+        (-25.0, False),  # a normal early departure
+        (1439.0, False),  # long, but possible
+        (1440.0, True),
+        (44635.0, True),  # "31 days late": wrong month
+        (None, False),  # cancelled flight: no delay, never an outlier
+    ],
+)
+def test_is_delay_outlier(spark, delay, expected):
+    df = spark.createDataFrame([(delay,)], "delay double")
+    assert df.select(is_delay_outlier(F.col("delay")).alias("x")).first().x is expected
