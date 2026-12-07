@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brazil Flights 2025: punctuality of domestic flights</title>
+<meta name="description" content="How punctual were Brazil's domestic flights in 2025? Results of a PySpark pipeline over ANAC open data.">
+<style>
+  /* Palette: single-series charts use categorical slot 1 (validated for light and dark surfaces). */
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface-1: #ffffff;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-1-wash: rgba(37, 125, 224, 0.10);
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface-1: #191919;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-1-wash: rgba(51, 140, 237, 0.10);
+      --grid: #303030;
+      --axis: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 48px 20px 64px; }
+  header p { color: var(--text-secondary); max-width: 680px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.25rem; margin: 0 0 4px; }
+  a { color: inherit; }
+  .subtitle { color: var(--text-secondary); margin: 0 0 16px; font-size: 0.95rem; }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; margin-top: 24px;
+  }
+  .hero { display: grid; grid-template-columns: minmax(220px, 1.2fr) 2fr; gap: 24px; align-items: center; }
+  .hero-value { font-size: 64px; font-weight: 600; line-height: 1; }
+  .hero-label { color: var(--text-secondary); margin-top: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .tile { border-top: 1px solid var(--grid); padding-top: 12px; }
+  .tile-label { color: var(--text-secondary); font-size: 0.875rem; }
+  .tile-value { font-size: 1.6rem; font-weight: 600; }
+  .chart { width: 100%; position: relative; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { fill: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart text.value { fill: var(--text-primary); }
+  .chart .hit { fill: transparent; cursor: default; outline: none; }
+  .chart .hit:focus-visible { stroke: var(--text-primary); stroke-width: 1; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  details { margin-top: 12px; font-size: 0.9rem; }
+  summary { cursor: pointer; color: var(--text-secondary); }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 0.875rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 10; display: none;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    max-width: 280px;
+  }
+  .tooltip .muted { color: var(--text-secondary); }
+  .note { color: var(--text-secondary); font-size: 0.875rem; }
+  footer { color: var(--text-secondary); font-size: 0.875rem; margin-top: 32px; }
+  @media (max-width: 720px) {
+    .hero, .two-col { grid-template-columns: 1fr; }
+    .hero-value { font-size: 48px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>How punctual were Brazil's domestic flights in 2025?</h1>
+    <p>Every scheduled flight in Brazil, published monthly by the civil aviation authority (ANAC), run through
+      a PySpark medallion pipeline (Bronze → Silver → Gold) with data-quality checks.
+      <a href="https://github.com/m-calsavara/brazil-flights-pyspark">Code and methodology on GitHub</a>.</p>
+  </header>
+
+  <p id="status" class="note">Loading data…</p>
+
+  <section class="card hero" aria-labelledby="hero-label" hidden>
+    <div>
+      <div class="hero-value" id="hero-value"></div>
+      <div class="hero-label" id="hero-label"></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="card" hidden>
+    <h2>Delays by airline</h2>
+    <p class="subtitle">% of completed flights that departed more than 15 min late. Airlines with 10,000+ flights.</p>
+    <div class="chart" id="chart-airlines"></div>
+    <details><summary>Show data table</summary><div id="table-airlines"></div></details>
+  </section>
+
+  <section class="card" hidden>
+    <h2>Delays by month</h2>
+    <p class="subtitle">% of completed flights that departed more than 15 min late.</p>
+    <div class="chart" id="chart-months"></div>
+    <details><summary>Show data table</summary><div id="table-months"></div></details>
+  </section>
+
+  <section class="card" hidden>
+    <h2>Delays build up during the day</h2>
+    <p class="subtitle">% of completed flights delayed, by scheduled departure hour (local time).</p>
+    <div class="chart" id="chart-hours"></div>
+    <p class="note">Few flights are scheduled between midnight and 2 a.m., so those hours are less reliable.</p>
+    <details><summary>Show data table</summary><div id="table-hours"></div></details>
+  </section>
+
+  <section class="card" hidden>
+    <h2>Delays by day of the week</h2>
+    <p class="subtitle">% of completed flights delayed.</p>
+    <div class="chart" id="chart-weekdays"></div>
+    <details><summary>Show data table</summary><div id="table-weekdays"></div></details>
+  </section>
+
+  <section class="card" hidden>
+    <h2>Delays by departure airport</h2>
+    <p class="subtitle">% of completed departures delayed. Airports with 20,000+ scheduled departures.</p>
+    <div class="chart" id="chart-airports"></div>
+    <details><summary>Show data table</summary><div id="table-airports"></div></details>
+  </section>
+
+  <section class="card" hidden>
+    <h2>Routes</h2>
+    <p class="subtitle">Routes with at least 1,000 completed flights in the year.</p>
+    <div class="two-col">
+      <div><h3>Most delayed</h3><div id="table-routes-worst"></div></div>
+      <div><h3>Least delayed</h3><div id="table-routes-best"></div></div>
+    </div>
+  </section>
+
+  <section class="card" hidden>
+    <h2>How the numbers were made</h2>
+    <ul id="method"></ul>
+  </section>
+
+  <footer id="footer"></footer>
+</main>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+
+<script>
+"use strict";
+const DATA_URL = "data/summary_2025.json";
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Display names: the source has legal names ("GOL LINHAS AÉREAS S.A. (EX- VRG ...)"); keep it short.
+const AIRLINE_SHORT = { GLO: "GOL", AZU: "Azul", TAM: "LATAM", ACN: "Azul Conecta" };
+
+const fmtInt = (n) => n.toLocaleString("en-US");
+const fmtPct = (n, d = 1) => `${n.toFixed(d)}%`;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function el(tag, attrs = {}, parent) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+/* ---------- tooltip (hover and keyboard focus) ---------- */
+const tooltip = document.getElementById("tooltip");
+function showTip(html, x, y) {
+  tooltip.innerHTML = html;
+  tooltip.style.display = "block";
+  const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+  const left = Math.min(x + 12, window.innerWidth - w - 8);
+  const top = y - h - 12 < 8 ? y + 16 : y - h - 12;
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
+function hideTip() { tooltip.style.display = "none"; }
+function attachTip(node, html) {
+  node.setAttribute("tabindex", "0");
+  node.addEventListener("mousemove", (e) => showTip(html, e.clientX, e.clientY));
+  node.addEventListener("mouseleave", hideTip);
+  node.addEventListener("focus", () => {
+    const r = node.getBoundingClientRect();
+    showTip(html, r.left + r.width / 2, r.top);
+  });
+  node.addEventListener("blur", hideTip);
+}
+
+/* Bar shape: 4px rounded data-end, square at the baseline. */
+function hBarPath(x0, y, w, h, r = 4) {
+  r = Math.min(r, w, h / 2);
+  return `M${x0},${y}H${x0 + w - r}Q${x0 + w},${y} ${x0 + w},${y + r}V${y + h - r}` +
+         `Q${x0 + w},${y + h} ${x0 + w - r},${y + h}H${x0}Z`;
+}
+function vBarPath(x, y0, w, h, r = 4) {
+  r = Math.min(r, h, w / 2);
+  return `M${x},${y0}V${y0 - h + r}Q${x},${y0 - h} ${x + r},${y0 - h}H${x + w - r}` +
+         `Q${x + w},${y0 - h} ${x + w},${y0 - h + r}V${y0}Z`;
+}
+// Clean axis ticks: steps of 5 up to 20%, steps of 10 above (never 7.5 / 22.5).
+const tickStep = (v) => (v > 20 ? 10 : 5);
+function niceMax(v) {
+  const step = tickStep(v);
+  return Math.ceil(v / step) * step;
+}
+
+/* ---------- horizontal bar chart (ranking) ---------- */
+function hbars(container, items) {
+  container.innerHTML = "";
+  const width = container.clientWidth;
+  const labelW = Math.min(170, width * 0.38), valueW = 52, rowH = 32, barH = 20;
+  const height = items.length * rowH + 8;
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img",
+    "aria-label": items.map((d) => `${d.label}: ${fmtPct(d.value)}`).join("; ") }, container);
+  const plotW = width - labelW - valueW;
+  const max = niceMax(Math.max(...items.map((d) => d.value)));
+  el("line", { x1: labelW, x2: labelW, y1: 0, y2: height, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  items.forEach((d, i) => {
+    const y = i * rowH + (rowH - barH) / 2 + 4;
+    const w = Math.max(1, (d.value / max) * plotW);
+    const label = el("text", { x: labelW - 10, y: y + barH / 2 + 4, "text-anchor": "end" }, svg);
+    label.textContent = d.label;
+    el("path", { d: hBarPath(labelW, y, w, barH), fill: "var(--series-1)" }, svg);
+    const value = el("text", { x: labelW + w + 6, y: y + barH / 2 + 4, class: "value" }, svg);
+    value.textContent = fmtPct(d.value);
+    const hit = el("rect", { x: 0, y: i * rowH + 4, width, height: rowH, class: "hit",
+      "aria-label": `${d.label}: ${fmtPct(d.value)}` }, svg);
+    attachTip(hit, d.tip);
+  });
+}
+
+/* ---------- column chart (ordered categories) ---------- */
+function columns(container, items, { labelEvery = 1 } = {}) {
+  container.innerHTML = "";
+  const width = container.clientWidth, height = 240;
+  const m = { top: 24, right: 8, bottom: 28, left: 40 };
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img",
+    "aria-label": items.map((d) => `${d.label}: ${fmtPct(d.value)}`).join("; ") }, container);
+  const plotW = width - m.left - m.right, plotH = height - m.top - m.bottom;
+  const max = niceMax(Math.max(...items.map((d) => d.value)));
+  const y0 = m.top + plotH;
+  for (let t = 0; t <= max; t += tickStep(max)) {
+    const y = y0 - (t / max) * plotH;
+    el("line", { x1: m.left, x2: width - m.right, y1: y, y2: y,
+      stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }, svg);
+    const tick = el("text", { x: m.left - 8, y: y + 4, "text-anchor": "end" }, svg);
+    tick.textContent = `${t}%`;
+  }
+  const band = plotW / items.length;
+  const barW = Math.min(24, band - 2);  // 2px surface gap between touching bars
+  items.forEach((d, i) => {
+    const x = m.left + i * band + (band - barW) / 2;
+    const h = (d.value / max) * plotH;
+    el("path", { d: vBarPath(x, y0, barW, h), fill: "var(--series-1)" }, svg);
+    if (i % labelEvery === 0) {
+      const lab = el("text", { x: x + barW / 2, y: y0 + 18, "text-anchor": "middle" }, svg);
+      lab.textContent = d.label;
+    }
+    if (d.annotate) {
+      const v = el("text", { x: x + barW / 2, y: y0 - h - 6, "text-anchor": "middle", class: "value" }, svg);
+      v.textContent = fmtPct(d.value);
+    }
+    const hit = el("rect", { x: m.left + i * band, y: m.top, width: band, height: plotH, class: "hit",
+      "aria-label": `${d.label}: ${fmtPct(d.value)}` }, svg);
+    attachTip(hit, d.tip);
+  });
+}
+
+/* ---------- line chart with crosshair (continuous: hour of day) ---------- */
+function line(container, items) {
+  container.innerHTML = "";
+  const width = container.clientWidth, height = 260;
+  const m = { top: 24, right: 16, bottom: 28, left: 40 };
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img",
+    "aria-label": "Percent of flights delayed by scheduled hour: " +
+      items.map((d) => `${d.label}: ${fmtPct(d.value)}`).join("; ") }, container);
+  const plotW = width - m.left - m.right, plotH = height - m.top - m.bottom;
+  const max = niceMax(Math.max(...items.map((d) => d.value)));
+  const y0 = m.top + plotH;
+  const x = (i) => m.left + (i / (items.length - 1)) * plotW;
+  const y = (v) => y0 - (v / max) * plotH;
+  for (let t = 0; t <= max; t += tickStep(max)) {
+    el("line", { x1: m.left, x2: width - m.right, y1: y(t), y2: y(t),
+      stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }, svg);
+    const tick = el("text", { x: m.left - 8, y: y(t) + 4, "text-anchor": "end" }, svg);
+    tick.textContent = `${t}%`;
+  }
+  items.forEach((d, i) => {
+    if (i % 3 === 0) {
+      const lab = el("text", { x: x(i), y: y0 + 18, "text-anchor": "middle" }, svg);
+      lab.textContent = d.label;
+    }
+  });
+  const pts = items.map((d, i) => `${x(i)},${y(d.value)}`).join(" ");
+  el("polygon", { points: `${x(0)},${y0} ${pts} ${x(items.length - 1)},${y0}`, fill: "var(--series-1-wash)" }, svg);
+  el("polyline", { points: pts, fill: "none", stroke: "var(--series-1)", "stroke-width": 2,
+    "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  // selective labels: only the annotated points (lowest and highest)
+  items.forEach((d, i) => {
+    if (!d.annotate) return;
+    el("circle", { cx: x(i), cy: y(d.value), r: 4, fill: "var(--series-1)",
+      stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
+    // the low point's label goes below it, so the line never runs through the text
+    const dy = d.annotate === "low" ? 20 : -10;
+    const v = el("text", { x: x(i), y: y(d.value) + dy, "text-anchor": "middle", class: "value" }, svg);
+    v.textContent = `${fmtPct(d.value)} at ${d.label}`;
+  });
+  // crosshair
+  const cross = el("line", { y1: m.top, y2: y0, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const dot = el("circle", { r: 4, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2,
+    visibility: "hidden" }, svg);
+  const band = plotW / (items.length - 1);
+  items.forEach((d, i) => {
+    const hit = el("rect", { x: x(i) - band / 2, y: m.top, width: band, height: plotH, class: "hit",
+      "aria-label": `${d.label}: ${fmtPct(d.value)}` }, svg);
+    const on = () => {
+      cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+      dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(d.value)); dot.setAttribute("visibility", "visible");
+    };
+    const off = () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
+    attachTip(hit, d.tip);
+    hit.addEventListener("mouseenter", on); hit.addEventListener("focus", on);
+    hit.addEventListener("mouseleave", off); hit.addEventListener("blur", off);
+  });
+}
+
+/* ---------- tables ---------- */
+function table(container, columnsSpec, rows) {
+  const head = columnsSpec.map((c) => `<th class="${c.num ? "num" : ""}">${c.title}</th>`).join("");
+  const body = rows.map((r) => "<tr>" + columnsSpec.map((c) =>
+    `<td class="${c.num ? "num" : ""}">${c.get(r)}</td>`).join("") + "</tr>").join("");
+  container.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+const escapeHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL" -> "Guarulhos (SP)"
+function shortAirport(code, name) {
+  if (!name) return code;
+  const parts = name.split(" - ").map((p) => p.trim());
+  const state = parts.length >= 3 ? parts[parts.length - 2] : "";
+  const city = parts.length >= 3 ? parts[parts.length - 3] : parts[0];
+  const small = new Set(["de", "do", "da", "dos", "das", "e"]);
+  const title = city.toLowerCase().split(" ")
+    .map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+  return state ? `${title} (${state})` : title;
+}
+
+/* ---------- page ---------- */
+function render(s) {
+  // unhide first: charts measure their container width, which is 0 while hidden
+  document.getElementById("status").remove();
+  document.querySelectorAll("section[hidden]").forEach((sec) => sec.removeAttribute("hidden"));
+  const o = s.overall;
+  document.getElementById("hero-value").textContent = fmtPct(o.pct_delayed);
+  document.getElementById("hero-label").textContent =
+    `of completed domestic flights in ${s.year} departed more than 15 minutes late`;
+  const tiles = [
+    ["Scheduled flights", fmtInt(o.scheduled_flights)],
+    ["Cancelled", fmtPct(o.pct_cancelled, 2)],
+    ["Delayed by ANAC's 30-min rule", fmtPct(o.pct_delayed_anac_30min)],
+    ["Agreement with ANAC's own delay categories", fmtPct(s.anac_agreement.pct_agreement, 2)],
+  ];
+  document.getElementById("tiles").innerHTML = tiles.map(([l, v]) =>
+    `<div class="tile"><div class="tile-label">${l}</div><div class="tile-value">${v}</div></div>`).join("");
+
+  const airlineTip = (a) => `<strong>${escapeHtml(AIRLINE_SHORT[a.airline] || a.airline)}</strong> (${a.airline})<br>` +
+    `${fmtPct(a.pct_delayed)} delayed · ${fmtPct(a.pct_cancelled, 2)} cancelled<br>` +
+    `<span class="muted">${fmtInt(a.scheduled_flights)} scheduled flights</span>`;
+  const airlines = s.airlines.map((a) => ({ label: AIRLINE_SHORT[a.airline] || a.airline, value: a.pct_delayed, tip: airlineTip(a) }));
+  const monthItems = s.months.map((m) => {
+    const label = MONTHS[Number(m.ref_month.slice(5)) - 1];
+    return { label, value: m.pct_delayed, annotate: false,
+      tip: `<strong>${label} ${s.year}</strong><br>${fmtPct(m.pct_delayed)} delayed · ${fmtPct(m.pct_cancelled, 2)} cancelled` +
+           `<br><span class="muted">${fmtInt(m.scheduled_flights)} scheduled flights</span>` };
+  });
+  const maxMonth = Math.max(...monthItems.map((d) => d.value));
+  monthItems.forEach((d) => { d.annotate = d.value === maxMonth; });
+
+  const hourItems = s.hours.filter((h) => h.scheduled_hour !== null).map((h) => ({
+    label: `${String(h.scheduled_hour).padStart(2, "0")}h`, value: h.pct_delayed,
+    tip: `<strong>${String(h.scheduled_hour).padStart(2, "0")}:00–${String(h.scheduled_hour).padStart(2, "0")}:59</strong><br>` +
+         `${fmtPct(h.pct_delayed)} delayed<br><span class="muted">${fmtInt(h.completed_flights)} completed flights</span>`,
+  }));
+  // annotate the lowest point from 4h on (early hours have few flights) and the highest one
+  const daytime = hourItems.slice(4);
+  const lo = daytime.reduce((a, b) => (b.value < a.value ? b : a));
+  const hi = hourItems.reduce((a, b) => (b.value > a.value ? b : a));
+  lo.annotate = "low"; hi.annotate = "high";
+
+  const weekdayItems = s.weekdays.map((w) => ({ label: WEEKDAYS[w.weekday - 1], value: w.pct_delayed,
+    tip: `<strong>${WEEKDAYS[w.weekday - 1]}</strong><br>${fmtPct(w.pct_delayed)} delayed` +
+         `<br><span class="muted">${fmtInt(w.completed_flights)} completed flights</span>` }));
+  const maxW = Math.max(...weekdayItems.map((d) => d.value)), minW = Math.min(...weekdayItems.map((d) => d.value));
+  weekdayItems.forEach((d) => { d.annotate = d.value === maxW || d.value === minW; });
+
+  const airports = s.airports.map((a) => ({ label: `${a.airport} · ${shortAirport(a.airport, a.airport_name)}`, value: a.pct_delayed,
+    tip: `<strong>${a.airport}</strong> ${escapeHtml(shortAirport(a.airport, a.airport_name))}<br>` +
+         `${fmtPct(a.pct_delayed)} delayed · ${fmtPct(a.pct_cancelled, 2)} cancelled<br>` +
+         `<span class="muted">${fmtInt(a.scheduled_flights)} scheduled departures</span>` }));
+
+  const draw = () => {
+    hbars(document.getElementById("chart-airlines"), airlines);
+    columns(document.getElementById("chart-months"), monthItems);
+    line(document.getElementById("chart-hours"), hourItems);
+    columns(document.getElementById("chart-weekdays"), weekdayItems);
+    hbars(document.getElementById("chart-airports"), airports);
+  };
+  draw();
+  let timer;
+  window.addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(draw, 150); });
+
+  const metricCols = [
+    { title: "Scheduled", num: true, get: (r) => fmtInt(r.scheduled_flights) },
+    { title: "Completed", num: true, get: (r) => fmtInt(r.completed_flights) },
+    { title: "% delayed", num: true, get: (r) => fmtPct(r.pct_delayed, 2) },
+    { title: "% cancelled", num: true, get: (r) => fmtPct(r.pct_cancelled, 2) },
+    { title: "Median delay (min)", num: true, get: (r) => r.median_delay_min },
+  ];
+  table(document.getElementById("table-airlines"),
+    [{ title: "Airline", get: (r) => `${escapeHtml(AIRLINE_SHORT[r.airline] || r.airline)} (${r.airline})` }, ...metricCols], s.airlines);
+  table(document.getElementById("table-months"), [{ title: "Month", get: (r) => r.ref_month }, ...metricCols], s.months);
+  table(document.getElementById("table-hours"), [
+    { title: "Hour", get: (r) => r.scheduled_hour },
+    { title: "Completed", num: true, get: (r) => fmtInt(r.completed_flights) },
+    { title: "% delayed", num: true, get: (r) => fmtPct(r.pct_delayed, 2) }], s.hours);
+  table(document.getElementById("table-weekdays"), [
+    { title: "Day", get: (r) => WEEKDAYS[r.weekday - 1] },
+    { title: "Completed", num: true, get: (r) => fmtInt(r.completed_flights) },
+    { title: "% delayed", num: true, get: (r) => fmtPct(r.pct_delayed, 2) }], s.weekdays);
+  table(document.getElementById("table-airports"),
+    [{ title: "Airport", get: (r) => `${r.airport} · ${escapeHtml(shortAirport(r.airport, r.airport_name))}` }, ...metricCols], s.airports);
+  const routeCols = [
+    { title: "Route", get: (r) => `${escapeHtml(shortAirport(r.origin, r.origin_name))} → ` +
+        `${escapeHtml(shortAirport(r.destination, r.destination_name))}<br>` +
+        `<span class="note">${r.origin} → ${r.destination}</span>` },
+    { title: "Completed", num: true, get: (r) => fmtInt(r.completed_flights) },
+    { title: "% delayed", num: true, get: (r) => fmtPct(r.pct_delayed, 1) }];
+  table(document.getElementById("table-routes-worst"), routeCols, s.routes.worst);
+  table(document.getElementById("table-routes-best"), routeCols, s.routes.best);
+
+  const d = s.definitions;
+  document.getElementById("method").innerHTML = [
+    `<strong>Source:</strong> ANAC's VRA open data (Voo Regular Ativo), ${fmtInt(s.silver_rows)} flight records for ${s.year} after cleaning.`,
+    `<strong>Scope:</strong> ${escapeHtml(d.scope)}.`,
+    `<strong>Delayed:</strong> ${escapeHtml(d.delayed)}. ANAC's own categories count up to 30 min as on time.`,
+    `<strong>Data quality:</strong> ${escapeHtml(d.excluded_from_delay_metrics)}; ${fmtInt(o.delay_outliers)} flights in scope.`,
+    `<strong>Validation:</strong> rebuilding ANAC's published delay category from this pipeline's calculation matches in ` +
+      `${fmtPct(s.anac_agreement.pct_agreement, 2)} of ${fmtInt(s.anac_agreement.flights)} completed flights.`,
+    `Yearly rates are computed from all flights of the year, not averaged from monthly rates.`,
+  ].map((t) => `<li>${t}</li>`).join("");
+  document.getElementById("footer").innerHTML =
+    `Data: <a href="https://www.gov.br/anac/pt-br/acesso-a-informacao/dados-abertos">ANAC open data</a>. ` +
+    `Summary generated ${escapeHtml(s.generated_at)}. Not affiliated with ANAC or any airline.`;
+
+}
+
+fetch(DATA_URL)
+  .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(render)
+  .catch((err) => {
+    document.getElementById("status").textContent =
+      `Could not load ${DATA_URL} (${err.message}). Opening the file directly? Serve the folder instead: ` +
+      "python -m http.server --directory docs";
+  });
+</script>
+</body>
+</html>

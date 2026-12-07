@@ -30,8 +30,8 @@ def default_rules() -> list[Rule]:
             (F.col("di_code") == "0") & F.col("scheduled_departure").isNull(),
             critical=True,
         ),
-        # Only scheduled flights: unscheduled ones include returns to the origin (DI 3 in the 2025 data,
-        # median duration ~25 min), which legitimately have origin == destination.
+        # Only scheduled flights: unscheduled ones include what look like returns to the origin (DI 3 in
+        # the 2025 data, median duration ~25 min; ANAC doesn't document DI codes), where origin == destination.
         Rule("origin_equals_destination", F.col("has_schedule") & (F.col("origin") == F.col("destination"))),
         Rule(
             "invalid_icao_code",

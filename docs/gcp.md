@@ -82,7 +82,7 @@ Follow it under *Console → Dataproc → Serverless → Batches*. The logs show
 bash gcp/04_bigquery.sh
 ```
 
-Now you can query with SQL and connect Looker Studio directly to the `brazil_flights` dataset.
+Now you can query the `brazil_flights` dataset with SQL.
 
 ### 6. Clean up
 

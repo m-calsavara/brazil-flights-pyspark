@@ -39,6 +39,10 @@ ALIASES: dict[str, list[str]] = {
     "actual_arrival": ["chegada_real"],
     "status": ["situacao_voo", "situacao"],
     "justification_code": ["codigo_justificativa", "justificativa"],
+    # Descriptive names, only in the newer layout (null for older months). Used for display, never as keys.
+    "airline_name": ["empresa_aerea"],
+    "origin_name": ["descricao_aeroporto_origem"],
+    "destination_name": ["descricao_aeroporto_destino"],
     # ANAC's own delay category ("Pontual", "Atraso 30-60"...), used to cross-check our delay calculation
     "anac_departure_status": ["situacao_partida"],
     "anac_arrival_status": ["situacao_chegada"],

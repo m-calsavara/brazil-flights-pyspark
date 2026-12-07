@@ -8,7 +8,9 @@ The project follows the **medallion architecture** (Bronze → Silver → Gold) 
 Docker** or **in the cloud on Google Cloud** (Dataproc Serverless + Cloud Storage + BigQuery) with
 the same code.
 
-![CI](https://github.com/YOUR-USERNAME/brazil-flights-pyspark/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/m-calsavara/brazil-flights-pyspark/actions/workflows/ci.yml/badge.svg)
+
+📊 **[See the 2025 results with charts](https://m-calsavara.github.io/brazil-flights-pyspark/)**
 
 ---
 
@@ -29,7 +31,7 @@ flowchart LR
     B -->|bronze.py| C[(Bronze<br/>Parquet, raw strings)]
     C -->|silver.py + quality.py| D[(Silver<br/>clean and typed)]
     D -->|gold.py| E[(Gold<br/>4 aggregated tables)]
-    E -->|bq load| F[BigQuery / Looker Studio]
+    E -->|bq load| F[BigQuery]
 
     subgraph "Local (Docker) or GCP (Dataproc Serverless + GCS)"
         B
@@ -111,10 +113,13 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 │   ├── silver.py       # cleaning and transformation
 │   ├── quality.py      # data quality rules
 │   ├── gold.py         # analytical tables
+│   ├── summary.py      # yearly summary (README results and project page)
 │   └── main.py         # entry point (CLI)
 ├── jobs/run_pipeline.py     # Dataproc entry point
 ├── scripts/download_data.py # ANAC data download
 ├── scripts/load_bigquery.py # local Gold tables -> BigQuery (sandbox-friendly)
+├── scripts/summarize_year.py # yearly summary -> docs/data/summary_<year>.json
+├── docs/index.html          # project page with the charts (GitHub Pages)
 ├── gcp/                     # Google Cloud deployment scripts
 ├── tests/                   # tests + fictional test data
 ├── Dockerfile, Makefile, pyproject.toml
@@ -138,10 +143,13 @@ The ANAC files are not "just read and go". The pipeline handles:
   at month end appear in the previous month's file.
 - **Correct denominators**: % cancelled uses *scheduled* flights; % delayed uses *completed* flights.
 - **Delayed = departure more than 15 min after schedule** (the international on-time standard).
-  ANAC's own categories treat up to **30 min** as on time, so our delay rates are stricter than ANAC's.
+  ANAC's own categories (`Situação Partida`) treat up to **30 min** as on time, so our delay rates are
+  stricter than ANAC's. ANAC publishes the category names but not their limits: the 30-min cut-off was
+  inferred from the data (and is confirmed by the 99.97% agreement below).
 - **Flights without a schedule are kept**: about 2.7% of completed flights (Jan-Mar 2025) have no scheduled
-  time. They are all non-regular operations (`Código DI` other than `0`), such as returns to the origin
-  airport. They are real flights, so Silver keeps them (flag `has_schedule`); Gold leaves them out of
+  time. They are all non-regular operations (`Código DI` other than `0`). ANAC does not publish what each
+  DI code means; the data suggests, for example, that DI `3` marks returns to the origin airport (every such
+  row has origin = destination, median duration 25 min). They are real flights, so Silver keeps them (flag `has_schedule`); Gold leaves them out of
   punctuality metrics, because a flight with no schedule cannot be on time or late.
 - **Cross-check against the source**: the files also carry ANAC's own delay category (`Situação Partida`).
   The `anac_crosscheck` Gold table rebuilds that category from our delay calculation and measures agreement:
@@ -154,7 +162,12 @@ The ANAC files are not "just read and go". The pipeline handles:
 ### Known limitations
 
 - **No delay reasons**: the `Justificativa` column exists in the 2025 files but is empty in every row, so the
-  pipeline cannot explain *why* a flight was late or cancelled.
+  pipeline cannot explain *why* a flight was late or cancelled. According to
+  [ANAC's metadata](https://www.gov.br/anac/pt-br/acesso-a-informacao/dados-abertos/areas-de-atuacao/voos-e-operacoes-aereas/voo-regular-ativo-vra/62-voo-regular-ativo-vra), airlines stopped being required to report it
+  in April 2020, when the regulation that demanded it (IAC 1504) was revoked.
+- **Undocumented codes**: ANAC describes `Código DI` and `Código Tipo Linha` only as identifiers, without a
+  list of values. Interpretations in this project (line type `N` = domestic passenger, DI `0` = regular
+  flight) come from the data and common usage, not from an official dictionary.
 - **Some implausible dates**: 0.11% of flights in 2025 (1,068) have a departure that cannot be right as
   published. Most are date typos: departures "3 to 24 h early" cluster at exactly one day early (the actual
   date is off by one), and one flight shows up "31 days late" after leaving 5 min early in the wrong month.
@@ -184,15 +197,15 @@ of which **789,693 scheduled domestic passenger flights** are in scope. "Delayed
 - **The pipeline agrees with the source**: rebuilding ANAC's own delay category from our calculation
   matches in **99.97%** of 949,919 completed flights, all line types (`anac_crosscheck` table).
 
-*Yearly figures are aggregated from Silver with the same rules as the Gold tables (scope, exclusion of
-implausible delays); the Gold tables themselves are monthly.*
+*Every figure above comes from `scripts/summarize_year.py`, which aggregates Silver with the same rules as
+the Gold tables (scope, exclusion of implausible delays); the Gold tables themselves are monthly. The same
+numbers, with charts, are on the [project page](https://m-calsavara.github.io/brazil-flights-pyspark/) (how it is built: [`docs/pages.md`](docs/pages.md)).*
 
 ## Next steps
 
 - [ ] Replace Parquet with **Delta Lake** (time travel, `MERGE` for incremental loads)
 - [ ] Orchestrate with **Airflow** (or Cloud Composer) to run monthly
 - [ ] Enrich with ANAC's aerodrome registry (city and state for each airport)
-- [ ] Public **Looker Studio** dashboard on top of BigQuery
 
 ## Data source
 
