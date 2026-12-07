@@ -6,7 +6,7 @@ source "$(dirname "$0")/config.sh"
 
 bq --location="$REGION" mk --dataset "$PROJECT_ID:$DATASET" 2>/dev/null || echo "(dataset already exists)"
 
-for table in airline_punctuality airport_punctuality delays_by_hour_weekday route_ranking; do
+for table in airline_punctuality airport_punctuality delays_by_hour_weekday route_ranking anac_crosscheck; do
   echo ">> $table"
   bq load --replace --source_format=PARQUET \
     "$PROJECT_ID:$DATASET.$table" \

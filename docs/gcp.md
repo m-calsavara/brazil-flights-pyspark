@@ -8,6 +8,25 @@ runs the job and shuts everything down. Data lives in **Cloud Storage** and the 
 Cloud Storage (gs://bucket/raw)  ->  Dataproc Serverless (Spark 4)  ->  gs://bucket/{bronze,silver,gold}  ->  BigQuery
 ```
 
+## Shortcut: BigQuery only (free sandbox, no billing)
+
+Dataproc needs a billing account. If you only want the Gold tables in BigQuery, run the pipeline
+**locally** and upload the result straight from disk (no bucket, no Dataproc). This works in the
+[BigQuery sandbox](https://cloud.google.com/bigquery/docs/sandbox): free, no credit card, but tables
+**expire after 60 days** (just run the script again).
+
+```bash
+gcloud auth login
+gcloud projects create <your-project-id>          # or reuse an existing project
+gcloud services enable bigquery.googleapis.com --project=<your-project-id>
+bq --location=southamerica-east1 mk --dataset <your-project-id>:brazil_flights
+
+python -m flights.main                             # or the Docker run: builds data/gold
+python scripts/load_bigquery.py --project <your-project-id>
+```
+
+The script loads every table under `data/gold/` with `--replace`, so it is safe to rerun.
+
 ## ⚠️ Before you start: costs
 
 GCP services are billed by usage. For a project this size the cost tends to be low, but

@@ -97,6 +97,9 @@ bash gcp/04_bigquery.sh       # Gold tables -> BigQuery
 bash gcp/05_cleanup.sh        # delete everything when you're done
 ```
 
+**No billing account?** Run the pipeline locally and upload only the Gold tables to the free BigQuery sandbox:
+`python scripts/load_bigquery.py --project <your-project-id>` (details in [`docs/gcp.md`](docs/gcp.md)).
+
 ## Project structure
 
 ```
@@ -111,6 +114,7 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 │   └── main.py         # entry point (CLI)
 ├── jobs/run_pipeline.py     # Dataproc entry point
 ├── scripts/download_data.py # ANAC data download
+├── scripts/load_bigquery.py # local Gold tables -> BigQuery (sandbox-friendly)
 ├── gcp/                     # Google Cloud deployment scripts
 ├── tests/                   # tests + fictional test data
 ├── Dockerfile, Makefile, pyproject.toml
