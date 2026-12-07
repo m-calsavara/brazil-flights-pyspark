@@ -26,7 +26,8 @@ def main() -> None:
     out = args.out or Path(f"docs/data/summary_{args.year}.json")
 
     spark = create_spark("summary")
-    summary = summarize_year(spark.read.parquet(Paths(args.base).silver), args.year)
+    paths = Paths(args.base)
+    summary = summarize_year(spark.read.parquet(paths.silver), spark.read.parquet(paths.silver_aerodromes), args.year)
     spark.stop()
 
     if summary["silver_rows"] == 0:

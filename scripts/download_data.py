@@ -4,6 +4,8 @@ Usage:
     python scripts/download_data.py --year 2025                 # whole year
     python scripts/download_data.py --year 2026 --months 1-6    # some months
     python scripts/download_data.py --year 2026 --months 3,4
+    python scripts/download_data.py --aerodromes                # ANAC's public aerodrome registry
+    python scripts/download_data.py --year 2025 --aerodromes    # both
 
 Files are saved to data/raw/vra/ and a manifest with the size and SHA-256 of each
 file is written to data/raw/manifest.json (good for reproducibility).
@@ -23,6 +25,14 @@ from pathlib import Path
 URL = "https://siros.anac.gov.br/siros/registros/diversos/vra/{year}/VRA_{year}_{month:02d}.csv"
 TARGET = Path("data/raw/vra")
 MANIFEST = Path("data/raw/manifest.json")
+
+# Registry of public aerodromes (name, city, state, coordinates). A single file that ANAC republishes
+# about every 40 days; each download replaces the previous one.
+AERODROMES_URL = (
+    "https://sistemas.anac.gov.br/dadosabertos/Aerodromos/Aer%C3%B3dromos%20P%C3%BAblicos/"
+    "Lista%20de%20aer%C3%B3dromos%20p%C3%BAblicos/AerodromosPublicos.csv"
+)
+AERODROMES_FILE = Path("data/raw/aerodromes/AerodromosPublicos.csv")
 
 
 def parse_months(text: str) -> list[int]:
@@ -54,20 +64,44 @@ def download(year: int, month: int) -> dict | None:
     return {"file": file.name, "url": url, "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
 
 
+def download_aerodromes() -> dict:
+    """Always downloads (no "already downloaded" skip): the registry is a snapshot that changes."""
+    print(f"  downloading {AERODROMES_URL}")
+    AERODROMES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(AERODROMES_URL, timeout=120) as response:
+        content = response.read()
+    AERODROMES_FILE.write_bytes(content)
+    return {
+        "file": AERODROMES_FILE.name,
+        "url": AERODROMES_URL,
+        "bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--year", type=int, required=True)
+    p.add_argument("--year", type=int, help="year of the monthly flight files")
     p.add_argument("--months", default="1-12")
+    p.add_argument("--aerodromes", action="store_true", help="also download the public aerodrome registry")
     args = p.parse_args()
+    if args.year is None and not args.aerodromes:
+        p.error("give --year, --aerodromes or both")
 
-    TARGET.mkdir(parents=True, exist_ok=True)
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
-    for month in parse_months(args.months):
-        info = download(args.year, month)
-        if info:
-            manifest[info["file"]] = info
+    if args.year is not None:
+        TARGET.mkdir(parents=True, exist_ok=True)
+        for month in parse_months(args.months):
+            info = download(args.year, month)
+            if info:
+                manifest[info["file"]] = info
+        print(f"Done. {len(list(TARGET.glob('*.csv')))} file(s) in {TARGET}/")
+    if args.aerodromes:
+        info = download_aerodromes()
+        manifest[info["file"]] = info
+        print(f"Done. Aerodrome registry in {AERODROMES_FILE}")
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text(json.dumps(manifest, indent=2))
-    print(f"Done. {len(list(TARGET.glob('*.csv')))} file(s) in {TARGET}/")
 
 
 if __name__ == "__main__":

@@ -13,3 +13,7 @@ real ANAC VRA files, including their quirks (headers stay in Portuguese, like th
   (on time for ANAC, delayed for our 15-min rule), one extra flight (DI 4) with no scheduled time,
   and one row with the airline name but no ICAO code (invalid: the name must never be used as the
   airline code).
+- `aerodromes/AerodromosPublicos.csv`: a fictional aerodrome registry in the layout of ANAC's
+  "Lista de Aeródromos Públicos V2": **Latin-1** encoded, an "Atualizado em" line, a decimal comma,
+  one row with an empty `UF` (the state must come from `CIAD`), one with an empty `Município Servido`,
+  one invalid code, and no row for SBMN (a flight airport missing from the registry).

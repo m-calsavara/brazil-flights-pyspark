@@ -3,6 +3,7 @@ from functools import reduce
 
 import pytest
 
+from flights.aerodromes import read_registry, transform_aerodromes
 from flights.bronze import read_vra_file
 from flights.silver import transform_silver
 from flights.summary import summarize_year
@@ -13,7 +14,8 @@ def summary(spark, fixtures) -> dict:
     files = ["VRA_2026_09.csv", "VRA_2025_1.csv", "VRA_2025_03.csv"]
     dfs = [read_vra_file(spark, str(fixtures / n)) for n in files]
     silver = transform_silver(reduce(lambda a, b: a.unionByName(b, allowMissingColumns=True), dfs))
-    return summarize_year(silver, 2025)
+    aerodromes = transform_aerodromes(read_registry(spark, str(fixtures / "aerodromes")))
+    return summarize_year(silver, aerodromes, 2025)
 
 
 def test_only_the_requested_year(summary):
@@ -31,3 +33,10 @@ def test_yearly_rate_is_not_an_average_of_monthly_rates(summary):
 
 def test_summary_is_json_serializable(summary):
     assert json.loads(json.dumps(summary))["year"] == 2025
+
+
+def test_states_from_registry(summary):
+    # 2025 flights in scope leave from SBGR (x2, SP) and SBBR (DF); all are in the fictional registry
+    states = {r["state"]: r["scheduled_flights"] for r in summary["states"]}
+    assert states == {"SP": 2, "DF": 1}
+    assert summary["aerodrome_coverage"]["pct_known_origin"] == 100.0

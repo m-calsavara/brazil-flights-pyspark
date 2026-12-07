@@ -9,8 +9,8 @@ help:  ## Show available commands
 install:  ## Install the project and dev dependencies
 	pip install -e ".[dev]"
 
-data:  ## Download ANAC data (e.g. make data YEAR=2025 MONTHS=1-6)
-	python scripts/download_data.py --year $(YEAR) --months $(MONTHS)
+data:  ## Download ANAC flight data and aerodrome registry (e.g. make data YEAR=2025 MONTHS=1-6)
+	python scripts/download_data.py --year $(YEAR) --months $(MONTHS) --aerodromes
 
 pipeline:  ## Run Bronze -> Silver -> Gold locally
 	python -m flights.main

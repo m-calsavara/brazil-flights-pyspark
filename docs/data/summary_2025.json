@@ -1,6 +1,6 @@
 {
   "year": 2025,
-  "generated_at": "2026-12-07 18:22 UTC",
+  "generated_at": "2026-12-07 18:50 UTC",
   "definitions": {
     "scope": "domestic passenger flights (line type N) with a scheduled time",
     "delayed": "departure more than 15 min after schedule, out of completed flights",
@@ -364,6 +364,9 @@
   "airports": [
     {
       "airport": "SBGR",
+      "airport_name": "Guarulhos - Governador André Franco Montoro",
+      "city": "Guarulhos",
+      "state": "SP",
       "scheduled_flights": 97062,
       "completed_flights": 95664,
       "cancelled_flights": 1398,
@@ -371,11 +374,13 @@
       "pct_cancelled": 1.44,
       "pct_delayed": 24.56,
       "avg_delay_min": 10.7,
-      "median_delay_min": 4.0,
-      "airport_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL"
+      "median_delay_min": 4.0
     },
     {
       "airport": "SBSP",
+      "airport_name": "São Paulo/Congonhas - Deputado Freitas Nobre",
+      "city": "São Paulo",
+      "state": "SP",
       "scheduled_flights": 94136,
       "completed_flights": 92510,
       "cancelled_flights": 1626,
@@ -383,11 +388,13 @@
       "pct_cancelled": 1.73,
       "pct_delayed": 16.77,
       "avg_delay_min": 5.9,
-      "median_delay_min": 0.0,
-      "airport_name": "CONGONHAS - SÃO PAULO - SP - BRASIL"
+      "median_delay_min": 0.0
     },
     {
       "airport": "SBCF",
+      "airport_name": "Tancredo Neves",
+      "city": "Confins",
+      "state": "MG",
       "scheduled_flights": 55949,
       "completed_flights": 55066,
       "cancelled_flights": 883,
@@ -395,11 +402,13 @@
       "pct_cancelled": 1.58,
       "pct_delayed": 15.7,
       "avg_delay_min": 5.6,
-      "median_delay_min": -2.0,
-      "airport_name": "TANCREDO NEVES - CONFINS - MG - BRASIL"
+      "median_delay_min": -2.0
     },
     {
       "airport": "SBKP",
+      "airport_name": "Viracopos",
+      "city": "Campinas",
+      "state": "SP",
       "scheduled_flights": 53799,
       "completed_flights": 52823,
       "cancelled_flights": 976,
@@ -407,11 +416,13 @@
       "pct_cancelled": 1.81,
       "pct_delayed": 15.09,
       "avg_delay_min": 5.8,
-      "median_delay_min": -1.0,
-      "airport_name": "VIRACOPOS - CAMPINAS - SP - BRASIL"
+      "median_delay_min": -1.0
     },
     {
       "airport": "SBPA",
+      "airport_name": "Salgado Filho",
+      "city": "Porto Alegre",
+      "state": "RS",
       "scheduled_flights": 26358,
       "completed_flights": 25848,
       "cancelled_flights": 510,
@@ -419,11 +430,13 @@
       "pct_cancelled": 1.93,
       "pct_delayed": 13.37,
       "avg_delay_min": 3.9,
-      "median_delay_min": -4.0,
-      "airport_name": "SALGADO FILHO - PORTO ALEGRE - RS - BRASIL"
+      "median_delay_min": -4.0
     },
     {
       "airport": "SBCT",
+      "airport_name": "Afonso Pena",
+      "city": "Curitiba",
+      "state": "PR",
       "scheduled_flights": 25258,
       "completed_flights": 24644,
       "cancelled_flights": 614,
@@ -431,11 +444,13 @@
       "pct_cancelled": 2.43,
       "pct_delayed": 13.32,
       "avg_delay_min": 3.2,
-      "median_delay_min": -5.0,
-      "airport_name": "AFONSO PENA - SÃO JOSÉ DOS PINHAIS - PR - BRASIL"
+      "median_delay_min": -5.0
     },
     {
       "airport": "SBGL",
+      "airport_name": "RIO DE JANEIRO/GALEÃO - ANTÔNIO CARLOS JOBIM",
+      "city": "Rio de Janeiro",
+      "state": "RJ",
       "scheduled_flights": 41116,
       "completed_flights": 40713,
       "cancelled_flights": 403,
@@ -443,11 +458,13 @@
       "pct_cancelled": 0.98,
       "pct_delayed": 12.89,
       "avg_delay_min": 3.6,
-      "median_delay_min": -2.0,
-      "airport_name": "AEROPORTO INTERNACIONAL DO RIO DE JANEIRO (GALEÃO) - ANTONIO CARLOS JOBIM - RIO DE JANEIRO - RJ - BRASIL"
+      "median_delay_min": -2.0
     },
     {
       "airport": "SBRF",
+      "airport_name": "AEROPORTO INTERNACIONAL RECIFE/GUARARAPES - GILBERTO FREYRE",
+      "city": "Recife",
+      "state": "PE",
       "scheduled_flights": 34968,
       "completed_flights": 34505,
       "cancelled_flights": 463,
@@ -455,11 +472,13 @@
       "pct_cancelled": 1.32,
       "pct_delayed": 12.82,
       "avg_delay_min": 3.8,
-      "median_delay_min": -3.0,
-      "airport_name": "GUARARAPES - GILBERTO FREYRE - RECIFE - PE - BRASIL"
+      "median_delay_min": -3.0
     },
     {
       "airport": "SBSV",
+      "airport_name": "DEPUTADO LUÍS EDUARDO MAGALHÃES",
+      "city": "Salvador",
+      "state": "BA",
       "scheduled_flights": 26717,
       "completed_flights": 26340,
       "cancelled_flights": 377,
@@ -467,11 +486,13 @@
       "pct_cancelled": 1.41,
       "pct_delayed": 11.21,
       "avg_delay_min": 1.9,
-      "median_delay_min": -4.0,
-      "airport_name": "DEPUTADO LUÍS EDUARDO MAGALHÃES - SALVADOR - BA - BRASIL"
+      "median_delay_min": -4.0
     },
     {
       "airport": "SBBR",
+      "airport_name": "Presidente Juscelino Kubitschek",
+      "city": "Brasília",
+      "state": "DF",
       "scheduled_flights": 54637,
       "completed_flights": 54106,
       "cancelled_flights": 531,
@@ -479,11 +500,13 @@
       "pct_cancelled": 0.97,
       "pct_delayed": 10.94,
       "avg_delay_min": 2.5,
-      "median_delay_min": -2.0,
-      "airport_name": "PRESIDENTE JUSCELINO KUBITSCHEK - BRASÍLIA - DF - BRASIL"
+      "median_delay_min": -2.0
     },
     {
       "airport": "SBRJ",
+      "airport_name": "Santos Dumont",
+      "city": "Rio de Janeiro",
+      "state": "RJ",
       "scheduled_flights": 29133,
       "completed_flights": 28331,
       "cancelled_flights": 802,
@@ -491,16 +514,323 @@
       "pct_cancelled": 2.75,
       "pct_delayed": 9.92,
       "avg_delay_min": 0.7,
-      "median_delay_min": -5.0,
-      "airport_name": "SANTOS DUMONT - RIO DE JANEIRO - RJ - BRASIL"
+      "median_delay_min": -5.0
     }
   ],
+  "states": [
+    {
+      "state": "RO",
+      "scheduled_flights": 2576,
+      "completed_flights": 2520,
+      "cancelled_flights": 56,
+      "delay_outliers": 165,
+      "pct_cancelled": 2.17,
+      "pct_delayed": 19.36,
+      "avg_delay_min": 8.0,
+      "median_delay_min": -1.0
+    },
+    {
+      "state": "SP",
+      "scheduled_flights": 257746,
+      "completed_flights": 253301,
+      "cancelled_flights": 4445,
+      "delay_outliers": 2,
+      "pct_cancelled": 1.72,
+      "pct_delayed": 19.16,
+      "avg_delay_min": 7.5,
+      "median_delay_min": 0.0
+    },
+    {
+      "state": "MG",
+      "scheduled_flights": 68730,
+      "completed_flights": 67541,
+      "cancelled_flights": 1189,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.73,
+      "pct_delayed": 15.64,
+      "avg_delay_min": 5.2,
+      "median_delay_min": -2.0
+    },
+    {
+      "state": "PR",
+      "scheduled_flights": 42791,
+      "completed_flights": 41699,
+      "cancelled_flights": 1092,
+      "delay_outliers": 7,
+      "pct_cancelled": 2.55,
+      "pct_delayed": 14.25,
+      "avg_delay_min": 4.6,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "RN",
+      "scheduled_flights": 7717,
+      "completed_flights": 7649,
+      "cancelled_flights": 68,
+      "delay_outliers": 0,
+      "pct_cancelled": 0.88,
+      "pct_delayed": 14.04,
+      "avg_delay_min": 3.1,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "AP",
+      "scheduled_flights": 2137,
+      "completed_flights": 2107,
+      "cancelled_flights": 30,
+      "delay_outliers": 2,
+      "pct_cancelled": 1.4,
+      "pct_delayed": 13.92,
+      "avg_delay_min": 3.7,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "AM",
+      "scheduled_flights": 14303,
+      "completed_flights": 13809,
+      "cancelled_flights": 494,
+      "delay_outliers": 3,
+      "pct_cancelled": 3.45,
+      "pct_delayed": 13.92,
+      "avg_delay_min": 4.0,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "MA",
+      "scheduled_flights": 7603,
+      "completed_flights": 7459,
+      "cancelled_flights": 144,
+      "delay_outliers": 28,
+      "pct_cancelled": 1.89,
+      "pct_delayed": 13.32,
+      "avg_delay_min": 2.1,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "GO",
+      "scheduled_flights": 13895,
+      "completed_flights": 13697,
+      "cancelled_flights": 198,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.42,
+      "pct_delayed": 13.03,
+      "avg_delay_min": 2.7,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "RS",
+      "scheduled_flights": 29767,
+      "completed_flights": 29110,
+      "cancelled_flights": 657,
+      "delay_outliers": 0,
+      "pct_cancelled": 2.21,
+      "pct_delayed": 13.01,
+      "avg_delay_min": 3.4,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "PB",
+      "scheduled_flights": 7368,
+      "completed_flights": 7255,
+      "cancelled_flights": 113,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.53,
+      "pct_delayed": 12.87,
+      "avg_delay_min": 2.1,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "MT",
+      "scheduled_flights": 12684,
+      "completed_flights": 12466,
+      "cancelled_flights": 218,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.72,
+      "pct_delayed": 12.85,
+      "avg_delay_min": 2.3,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "SE",
+      "scheduled_flights": 5058,
+      "completed_flights": 5017,
+      "cancelled_flights": 41,
+      "delay_outliers": 0,
+      "pct_cancelled": 0.81,
+      "pct_delayed": 12.84,
+      "avg_delay_min": 2.1,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "PA",
+      "scheduled_flights": 21188,
+      "completed_flights": 20745,
+      "cancelled_flights": 443,
+      "delay_outliers": 0,
+      "pct_cancelled": 2.09,
+      "pct_delayed": 12.7,
+      "avg_delay_min": 2.6,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "PE",
+      "scheduled_flights": 39216,
+      "completed_flights": 38609,
+      "cancelled_flights": 607,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.55,
+      "pct_delayed": 12.62,
+      "avg_delay_min": 3.3,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "SC",
+      "scheduled_flights": 27832,
+      "completed_flights": 27243,
+      "cancelled_flights": 589,
+      "delay_outliers": 1,
+      "pct_cancelled": 2.12,
+      "pct_delayed": 12.55,
+      "avg_delay_min": 2.5,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "CE",
+      "scheduled_flights": 21156,
+      "completed_flights": 20863,
+      "cancelled_flights": 293,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.38,
+      "pct_delayed": 12.12,
+      "avg_delay_min": 2.5,
+      "median_delay_min": -3.0
+    },
+    {
+      "state": "ES",
+      "scheduled_flights": 12992,
+      "completed_flights": 12764,
+      "cancelled_flights": 228,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.75,
+      "pct_delayed": 12.02,
+      "avg_delay_min": 2.1,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "BA",
+      "scheduled_flights": 40848,
+      "completed_flights": 40235,
+      "cancelled_flights": 613,
+      "delay_outliers": 1,
+      "pct_cancelled": 1.5,
+      "pct_delayed": 11.95,
+      "avg_delay_min": 2.2,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "RJ",
+      "scheduled_flights": 72463,
+      "completed_flights": 70956,
+      "cancelled_flights": 1507,
+      "delay_outliers": 1,
+      "pct_cancelled": 2.08,
+      "pct_delayed": 11.94,
+      "avg_delay_min": 2.7,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "RR",
+      "scheduled_flights": 1260,
+      "completed_flights": 1253,
+      "cancelled_flights": 7,
+      "delay_outliers": 0,
+      "pct_cancelled": 0.56,
+      "pct_delayed": 11.49,
+      "avg_delay_min": 1.6,
+      "median_delay_min": -4.0
+    },
+    {
+      "state": "MS",
+      "scheduled_flights": 6086,
+      "completed_flights": 6018,
+      "cancelled_flights": 68,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.12,
+      "pct_delayed": 11.45,
+      "avg_delay_min": 1.8,
+      "median_delay_min": -6.0
+    },
+    {
+      "state": "PI",
+      "scheduled_flights": 3901,
+      "completed_flights": 3844,
+      "cancelled_flights": 57,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.46,
+      "pct_delayed": 10.95,
+      "avg_delay_min": 0.6,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "DF",
+      "scheduled_flights": 54637,
+      "completed_flights": 54106,
+      "cancelled_flights": 531,
+      "delay_outliers": 0,
+      "pct_cancelled": 0.97,
+      "pct_delayed": 10.94,
+      "avg_delay_min": 2.5,
+      "median_delay_min": -2.0
+    },
+    {
+      "state": "AL",
+      "scheduled_flights": 9626,
+      "completed_flights": 9537,
+      "cancelled_flights": 89,
+      "delay_outliers": 0,
+      "pct_cancelled": 0.92,
+      "pct_delayed": 10.81,
+      "avg_delay_min": 1.1,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "AC",
+      "scheduled_flights": 1961,
+      "completed_flights": 1922,
+      "cancelled_flights": 39,
+      "delay_outliers": 165,
+      "pct_cancelled": 1.99,
+      "pct_delayed": 9.96,
+      "avg_delay_min": 1.4,
+      "median_delay_min": -5.0
+    },
+    {
+      "state": "TO",
+      "scheduled_flights": 2769,
+      "completed_flights": 2738,
+      "cancelled_flights": 31,
+      "delay_outliers": 0,
+      "pct_cancelled": 1.12,
+      "pct_delayed": 6.46,
+      "avg_delay_min": -2.7,
+      "median_delay_min": -7.0
+    }
+  ],
+  "aerodrome_coverage": {
+    "flights": 789693,
+    "with_known_origin": 788310,
+    "pct_known_origin": 99.82
+  },
   "routes": {
     "worst": [
       {
-        "destination": "SBSL",
-        "origin": "SBGR",
         "route": "SBGR-SBSL",
+        "origin": "SBGR",
+        "destination": "SBSL",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "São Luís",
+        "destination_state": "MA",
         "scheduled_flights": 1645,
         "completed_flights": 1614,
         "cancelled_flights": 31,
@@ -508,14 +838,16 @@
         "pct_cancelled": 1.88,
         "pct_delayed": 34.57,
         "avg_delay_min": 15.7,
-        "median_delay_min": 9.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "MARECHAL CUNHA MACHADO - SÃO LUÍS - MA - BRASIL"
+        "median_delay_min": 9.0
       },
       {
-        "destination": "SBBE",
-        "origin": "SBGR",
         "route": "SBGR-SBBE",
+        "origin": "SBGR",
+        "destination": "SBBE",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Belém",
+        "destination_state": "PA",
         "scheduled_flights": 2628,
         "completed_flights": 2602,
         "cancelled_flights": 26,
@@ -523,14 +855,16 @@
         "pct_cancelled": 0.99,
         "pct_delayed": 30.21,
         "avg_delay_min": 12.3,
-        "median_delay_min": 6.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "INTERNACIONAL DE BELÉM/VAL DE CANS/JÚLIO CEZAR RIBEIRO - BELÉM - PA - BRASIL"
+        "median_delay_min": 6.0
       },
       {
-        "destination": "SBFZ",
-        "origin": "SBGR",
         "route": "SBGR-SBFZ",
+        "origin": "SBGR",
+        "destination": "SBFZ",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Fortaleza",
+        "destination_state": "CE",
         "scheduled_flights": 3820,
         "completed_flights": 3777,
         "cancelled_flights": 43,
@@ -538,14 +872,16 @@
         "pct_cancelled": 1.13,
         "pct_delayed": 29.94,
         "avg_delay_min": 13.0,
-        "median_delay_min": 7.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "PINTO MARTINS - FORTALEZA - CE - BRASIL"
+        "median_delay_min": 7.0
       },
       {
-        "destination": "SBTE",
-        "origin": "SBGR",
         "route": "SBGR-SBTE",
+        "origin": "SBGR",
+        "destination": "SBTE",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Teresina",
+        "destination_state": "PI",
         "scheduled_flights": 1175,
         "completed_flights": 1162,
         "cancelled_flights": 13,
@@ -553,14 +889,16 @@
         "pct_cancelled": 1.11,
         "pct_delayed": 29.35,
         "avg_delay_min": 12.4,
-        "median_delay_min": 7.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "SENADOR PETRÔNIO PORTELLA - TERESINA - PI - BRASIL"
+        "median_delay_min": 7.0
       },
       {
-        "destination": "SBAR",
-        "origin": "SBGR",
         "route": "SBGR-SBAR",
+        "origin": "SBGR",
+        "destination": "SBAR",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Aracaju",
+        "destination_state": "SE",
         "scheduled_flights": 1845,
         "completed_flights": 1830,
         "cancelled_flights": 15,
@@ -568,14 +906,16 @@
         "pct_cancelled": 0.81,
         "pct_delayed": 29.23,
         "avg_delay_min": 13.7,
-        "median_delay_min": 7.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "SANTA MARIA - ARACAJU - SE - BRASIL"
+        "median_delay_min": 7.0
       },
       {
-        "destination": "SBSG",
-        "origin": "SBGR",
         "route": "SBGR-SBSG",
+        "origin": "SBGR",
+        "destination": "SBSG",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Natal",
+        "destination_state": "RN",
         "scheduled_flights": 2347,
         "completed_flights": 2332,
         "cancelled_flights": 15,
@@ -583,14 +923,16 @@
         "pct_cancelled": 0.64,
         "pct_delayed": 28.99,
         "avg_delay_min": 12.9,
-        "median_delay_min": 6.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "GOVERNADOR ALUIZIO ALVES - SÃO GONÇALO DO AMARANTE - RN - BRASIL"
+        "median_delay_min": 6.0
       },
       {
-        "destination": "SBLO",
-        "origin": "SBGR",
         "route": "SBGR-SBLO",
+        "origin": "SBGR",
+        "destination": "SBLO",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Londrina",
+        "destination_state": "PR",
         "scheduled_flights": 1066,
         "completed_flights": 1050,
         "cancelled_flights": 16,
@@ -598,14 +940,16 @@
         "pct_cancelled": 1.5,
         "pct_delayed": 28.95,
         "avg_delay_min": 13.1,
-        "median_delay_min": 6.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "GOVERNADOR JOSÉ RICHA - LONDRINA - PR - BRASIL"
+        "median_delay_min": 6.0
       },
       {
-        "destination": "SBSV",
-        "origin": "SBGR",
         "route": "SBGR-SBSV",
+        "origin": "SBGR",
+        "destination": "SBSV",
+        "origin_city": "Guarulhos",
+        "origin_state": "SP",
+        "destination_city": "Salvador",
+        "destination_state": "BA",
         "scheduled_flights": 3961,
         "completed_flights": 3878,
         "cancelled_flights": 83,
@@ -613,16 +957,18 @@
         "pct_cancelled": 2.1,
         "pct_delayed": 28.8,
         "avg_delay_min": 13.1,
-        "median_delay_min": 6.0,
-        "origin_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL",
-        "destination_name": "DEPUTADO LUÍS EDUARDO MAGALHÃES - SALVADOR - BA - BRASIL"
+        "median_delay_min": 6.0
       }
     ],
     "best": [
       {
-        "destination": "SBBR",
-        "origin": "SBTE",
         "route": "SBTE-SBBR",
+        "origin": "SBTE",
+        "destination": "SBBR",
+        "origin_city": "Teresina",
+        "origin_state": "PI",
+        "destination_city": "Brasília",
+        "destination_state": "DF",
         "scheduled_flights": 1048,
         "completed_flights": 1045,
         "cancelled_flights": 3,
@@ -630,14 +976,16 @@
         "pct_cancelled": 0.29,
         "pct_delayed": 5.93,
         "avg_delay_min": -2.7,
-        "median_delay_min": -6.0,
-        "origin_name": "SENADOR PETRÔNIO PORTELLA - TERESINA - PI - BRASIL",
-        "destination_name": "PRESIDENTE JUSCELINO KUBITSCHEK - BRASÍLIA - DF - BRASIL"
+        "median_delay_min": -6.0
       },
       {
-        "destination": "SBRJ",
-        "origin": "SBBR",
         "route": "SBBR-SBRJ",
+        "origin": "SBBR",
+        "destination": "SBRJ",
+        "origin_city": "Brasília",
+        "origin_state": "DF",
+        "destination_city": "Rio de Janeiro",
+        "destination_state": "RJ",
         "scheduled_flights": 4386,
         "completed_flights": 4312,
         "cancelled_flights": 74,
@@ -645,14 +993,16 @@
         "pct_cancelled": 1.69,
         "pct_delayed": 5.98,
         "avg_delay_min": -3.2,
-        "median_delay_min": -6.0,
-        "origin_name": "PRESIDENTE JUSCELINO KUBITSCHEK - BRASÍLIA - DF - BRASIL",
-        "destination_name": "SANTOS DUMONT - RIO DE JANEIRO - RJ - BRASIL"
+        "median_delay_min": -6.0
       },
       {
-        "destination": "SBBR",
-        "origin": "SBRJ",
         "route": "SBRJ-SBBR",
+        "origin": "SBRJ",
+        "destination": "SBBR",
+        "origin_city": "Rio de Janeiro",
+        "origin_state": "RJ",
+        "destination_city": "Brasília",
+        "destination_state": "DF",
         "scheduled_flights": 4388,
         "completed_flights": 4321,
         "cancelled_flights": 67,
@@ -660,14 +1010,16 @@
         "pct_cancelled": 1.53,
         "pct_delayed": 6.32,
         "avg_delay_min": -2.3,
-        "median_delay_min": -6.0,
-        "origin_name": "SANTOS DUMONT - RIO DE JANEIRO - RJ - BRASIL",
-        "destination_name": "PRESIDENTE JUSCELINO KUBITSCHEK - BRASÍLIA - DF - BRASIL"
+        "median_delay_min": -6.0
       },
       {
-        "destination": "SBGL",
-        "origin": "SBVT",
         "route": "SBVT-SBGL",
+        "origin": "SBVT",
+        "destination": "SBGL",
+        "origin_city": "Vitória",
+        "origin_state": "ES",
+        "destination_city": "Rio de Janeiro",
+        "destination_state": "RJ",
         "scheduled_flights": 3001,
         "completed_flights": 2948,
         "cancelled_flights": 53,
@@ -675,14 +1027,16 @@
         "pct_cancelled": 1.77,
         "pct_delayed": 6.55,
         "avg_delay_min": -1.8,
-        "median_delay_min": -7.0,
-        "origin_name": "EURICO DE AGUIAR SALLES - VITÓRIA - ES - BRASIL",
-        "destination_name": "AEROPORTO INTERNACIONAL DO RIO DE JANEIRO (GALEÃO) - ANTONIO CARLOS JOBIM - RIO DE JANEIRO - RJ - BRASIL"
+        "median_delay_min": -7.0
       },
       {
-        "destination": "SBGR",
-        "origin": "SBPL",
         "route": "SBPL-SBGR",
+        "origin": "SBPL",
+        "destination": "SBGR",
+        "origin_city": "Petrolina",
+        "origin_state": "PE",
+        "destination_city": "Guarulhos",
+        "destination_state": "SP",
         "scheduled_flights": 1071,
         "completed_flights": 1061,
         "cancelled_flights": 10,
@@ -690,14 +1044,16 @@
         "pct_cancelled": 0.93,
         "pct_delayed": 7.26,
         "avg_delay_min": -3.0,
-        "median_delay_min": -7.0,
-        "origin_name": "SENADOR NILO COELHO - PETROLINA - PE - BRASIL",
-        "destination_name": "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL"
+        "median_delay_min": -7.0
       },
       {
-        "destination": "SBBR",
-        "origin": "SBGO",
         "route": "SBGO-SBBR",
+        "origin": "SBGO",
+        "destination": "SBBR",
+        "origin_city": "Goiânia",
+        "origin_state": "GO",
+        "destination_city": "Brasília",
+        "destination_state": "DF",
         "scheduled_flights": 1280,
         "completed_flights": 1271,
         "cancelled_flights": 9,
@@ -705,14 +1061,16 @@
         "pct_cancelled": 0.7,
         "pct_delayed": 7.32,
         "avg_delay_min": -0.6,
-        "median_delay_min": -4.0,
-        "origin_name": "SANTA GENOVEVA/GOIÂNIA - GOIÂNIA - GO - BRASIL",
-        "destination_name": "PRESIDENTE JUSCELINO KUBITSCHEK - BRASÍLIA - DF - BRASIL"
+        "median_delay_min": -4.0
       },
       {
-        "destination": "SBBE",
-        "origin": "SBSN",
         "route": "SBSN-SBBE",
+        "origin": "SBSN",
+        "destination": "SBBE",
+        "origin_city": "Santarém",
+        "origin_state": "PA",
+        "destination_city": "Belém",
+        "destination_state": "PA",
         "scheduled_flights": 1038,
         "completed_flights": 1031,
         "cancelled_flights": 7,
@@ -720,14 +1078,16 @@
         "pct_cancelled": 0.67,
         "pct_delayed": 7.66,
         "avg_delay_min": -1.2,
-        "median_delay_min": -7.0,
-        "origin_name": "MAESTRO WILSON FONSECA - SANTARÉM - PA - BRASIL",
-        "destination_name": "INTERNACIONAL DE BELÉM/VAL DE CANS/JÚLIO CEZAR RIBEIRO - BELÉM - PA - BRASIL"
+        "median_delay_min": -7.0
       },
       {
-        "destination": "SBBR",
-        "origin": "SBJP",
         "route": "SBJP-SBBR",
+        "origin": "SBJP",
+        "destination": "SBBR",
+        "origin_city": "João Pessoa",
+        "origin_state": "PB",
+        "destination_city": "Brasília",
+        "destination_state": "DF",
         "scheduled_flights": 1123,
         "completed_flights": 1118,
         "cancelled_flights": 5,
@@ -735,9 +1095,7 @@
         "pct_cancelled": 0.45,
         "pct_delayed": 7.87,
         "avg_delay_min": -0.6,
-        "median_delay_min": -5.0,
-        "origin_name": "PRESIDENTE CASTRO PINTO - SANTA RITA - PB - BRASIL",
-        "destination_name": "PRESIDENTE JUSCELINO KUBITSCHEK - BRASÍLIA - DF - BRASIL"
+        "median_delay_min": -5.0
       }
     ]
   },

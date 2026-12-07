@@ -9,6 +9,7 @@ Examples:
 import argparse
 import time
 
+from flights.aerodromes import run_aerodromes
 from flights.bronze import run_bronze
 from flights.config import Paths
 from flights.gold import run_gold
@@ -39,8 +40,9 @@ def main(argv: list[str] | None = None) -> None:
     if "silver" in layers:
         silver = run_silver(spark, paths.bronze, paths.silver)
         check_quality(silver)
+        run_aerodromes(spark, paths.raw_aerodromes, paths.silver_aerodromes)
     if "gold" in layers:
-        run_gold(spark, paths.silver, paths.gold)
+        run_gold(spark, paths.silver, paths.silver_aerodromes, paths.gold)
     print(f"Pipeline finished in {time.time() - start:.0f}s")
     spark.stop()
 

@@ -22,21 +22,28 @@ the same code.
 | Which departure airports concentrate the most delays? | `airport_punctuality` |
 | At what hour and weekday do delays concentrate? | `delays_by_hour_weekday` |
 | Which routes are the most problematic each month? | `route_ranking` |
+| Which states have the most delays? | `state_punctuality` |
+| Does the delay calculation agree with ANAC's own categories? (validation) | `anac_crosscheck` |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     A[ANAC<br/>monthly VRA CSVs] -->|download_data.py| B[(raw/<br/>CSV)]
+    R[ANAC<br/>aerodrome registry] -->|download_data.py --aerodromes| B
     B -->|bronze.py| C[(Bronze<br/>Parquet, raw strings)]
     C -->|silver.py + quality.py| D[(Silver<br/>clean and typed)]
-    D -->|gold.py| E[(Gold<br/>4 aggregated tables)]
+    B -->|aerodromes.py| D2[(Silver<br/>aerodromes)]
+    D -->|gold.py| E[(Gold<br/>6 aggregated tables)]
+    D2 -->|join: name, city, state| E
     E -->|bq load| F[BigQuery]
+    D -->|summarize_year.py| G[Project page<br/>GitHub Pages]
 
     subgraph "Local (Docker) or GCP (Dataproc Serverless + GCS)"
         B
         C
         D
+        D2
         E
     end
 ```
@@ -45,13 +52,14 @@ flowchart LR
 |---|---|
 | **Bronze** | Reads the CSVs, skips the extra line above the header, strips the BOM, standardizes column names and writes Parquet partitioned by month. No values are changed. |
 | **Silver** | Unifies column names that changed over the years, parses timestamps in several formats, turns `null`/`N/A` into real nulls, drops duplicates and invalid rows, computes delays and time dimensions. Runs **data quality checks**. |
-| **Gold** | Aggregates punctuality metrics (% delayed, % cancelled, mean and median delay) by airline, airport, hour and route, with a monthly ranking built with *window functions*. |
+| **Silver (aerodromes)** | Reads ANAC's public aerodrome registry (Latin-1 encoded), keeps one row per ICAO code with name, city, state and coordinates. Reference data: a dimension for Gold. |
+| **Gold** | Aggregates punctuality metrics (% delayed, % cancelled, mean and median delay) by airline, airport, state, hour and route, with a monthly ranking built with *window functions*. Airports get their name, city and state from the registry (broadcast join). |
 
 ## Stack
 
 - **PySpark 4.0** (DataFrame API, window functions, partitioning)
 - **Parquet** as the storage format
-- **pytest** for unit and end-to-end tests (30 tests)
+- **pytest** for unit and end-to-end tests (59 tests)
 - **Docker** for a reproducible environment
 - **GitHub Actions** for CI (lint + tests on every push)
 - **Google Cloud**: Cloud Storage, Dataproc Serverless and BigQuery
@@ -112,6 +120,7 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 │   ├── bronze.py       # CSV ingestion
 │   ├── silver.py       # cleaning and transformation
 │   ├── quality.py      # data quality rules
+│   ├── aerodromes.py   # aerodrome registry (reference data)
 │   ├── gold.py         # analytical tables
 │   ├── summary.py      # yearly summary (README results and project page)
 │   └── main.py         # entry point (CLI)
@@ -154,6 +163,11 @@ The ANAC files are not "just read and go". The pipeline handles:
 - **Cross-check against the source**: the files also carry ANAC's own delay category (`Situação Partida`).
   The `anac_crosscheck` Gold table rebuilds that category from our delay calculation and measures agreement:
   99.7% to 100% per category in Jan-Mar 2025, with mismatches only at the exact boundaries (31, 61, 121 min).
+- **The aerodrome registry has its own quirks**: it is Latin-1 encoded (not UTF-8), its `UF` column holds the
+  state's full name and is sometimes empty, so the two-letter state comes from the `CIAD` code (`SP0002`), and
+  it only lists *public* aerodromes: 99.82% of departures in scope match it; the rest are private airstrips,
+  kept with an empty state (LEFT join, coverage printed on every run). The city is the one the airport
+  *serves* (SBSG serves Natal, though it sits in São Gonçalo do Amarante).
 - **Gold scope**: domestic passenger flights only (line type `N`); cargo flights are excluded.
 - **Idempotency**: reprocessing a month replaces only that month's partition (`partitionOverwriteMode=dynamic`).
 - **Source values stay in Portuguese** (e.g. flight status `REALIZADO`/`CANCELADO`); all code and output
@@ -194,6 +208,8 @@ of which **789,693 scheduled domestic passenger flights** are in scope. "Delayed
   with 20,000+ departures (next: Congonhas 16.8%, Confins 15.7%). The **8 most delayed routes** (min. 1,000 flights) all depart
   from GRU, up to 34.6% on GRU → São Luís. Among the most reliable: Brasília ↔ Rio/Santos Dumont,
   about 6% each way over 4,300+ flights.
+- **By state, São Paulo leads (19.2% of departures late)**, pulled up by Guarulhos; Tocantins has the lowest
+  rate (6.5%). Rondônia is as high as São Paulo (19.4%) but on only 2,576 flights in the year.
 - **The pipeline agrees with the source**: rebuilding ANAC's own delay category from our calculation
   matches in **99.97%** of 949,919 completed flights, all line types (`anac_crosscheck` table).
 
@@ -205,7 +221,7 @@ numbers, with charts, are on the [project page](https://m-calsavara.github.io/br
 
 - [ ] Replace Parquet with **Delta Lake** (time travel, `MERGE` for incremental loads)
 - [ ] Orchestrate with **Airflow** (or Cloud Composer) to run monthly
-- [ ] Enrich with ANAC's aerodrome registry (city and state for each airport)
+- [x] Enrich with ANAC's aerodrome registry (city and state for each airport): `aerodromes.py`, `state_punctuality`
 
 ## Data source
 

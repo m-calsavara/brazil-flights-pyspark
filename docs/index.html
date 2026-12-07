@@ -117,6 +117,14 @@
   </section>
 
   <section class="card" hidden>
+    <h2>Delays by state</h2>
+    <p class="subtitle">% of completed departures delayed, by the state of the departure airport. Hover for volumes:
+      a few states have only a couple of thousand flights a year.</p>
+    <div class="chart" id="chart-states"></div>
+    <details><summary>Show data table</summary><div id="table-states"></div></details>
+  </section>
+
+  <section class="card" hidden>
     <h2>Delays by departure airport</h2>
     <p class="subtitle">% of completed departures delayed. Airports with 20,000+ scheduled departures.</p>
     <div class="chart" id="chart-airports"></div>
@@ -329,17 +337,8 @@ function table(container, columnsSpec, rows) {
   container.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 const escapeHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-// "GUARULHOS - GOVERNADOR ANDRÉ FRANCO MONTORO - GUARULHOS - SP - BRASIL" -> "Guarulhos (SP)"
-function shortAirport(code, name) {
-  if (!name) return code;
-  const parts = name.split(" - ").map((p) => p.trim());
-  const state = parts.length >= 3 ? parts[parts.length - 2] : "";
-  const city = parts.length >= 3 ? parts[parts.length - 3] : parts[0];
-  const small = new Set(["de", "do", "da", "dos", "das", "e"]);
-  const title = city.toLowerCase().split(" ")
-    .map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
-  return state ? `${title} (${state})` : title;
-}
+// City and state come from ANAC's aerodrome registry; a few private aerodromes are not in it.
+const place = (code, city, state) => (city ? `${city} (${state})` : code);
 
 /* ---------- page ---------- */
 function render(s) {
@@ -389,8 +388,11 @@ function render(s) {
   const maxW = Math.max(...weekdayItems.map((d) => d.value)), minW = Math.min(...weekdayItems.map((d) => d.value));
   weekdayItems.forEach((d) => { d.annotate = d.value === maxW || d.value === minW; });
 
-  const airports = s.airports.map((a) => ({ label: `${a.airport} · ${shortAirport(a.airport, a.airport_name)}`, value: a.pct_delayed,
-    tip: `<strong>${a.airport}</strong> ${escapeHtml(shortAirport(a.airport, a.airport_name))}<br>` +
+  const states = s.states.map((st) => ({ label: st.state, value: st.pct_delayed,
+    tip: `<strong>${st.state}</strong><br>${fmtPct(st.pct_delayed)} delayed · ${fmtPct(st.pct_cancelled, 2)} cancelled<br>` +
+         `<span class="muted">${fmtInt(st.scheduled_flights)} scheduled departures</span>` }));
+  const airports = s.airports.map((a) => ({ label: `${a.airport} · ${place(a.airport, a.city, a.state)}`, value: a.pct_delayed,
+    tip: `<strong>${a.airport}</strong> ${escapeHtml(a.airport_name || "")}<br>${escapeHtml(place(a.airport, a.city, a.state))}<br>` +
          `${fmtPct(a.pct_delayed)} delayed · ${fmtPct(a.pct_cancelled, 2)} cancelled<br>` +
          `<span class="muted">${fmtInt(a.scheduled_flights)} scheduled departures</span>` }));
 
@@ -399,6 +401,7 @@ function render(s) {
     columns(document.getElementById("chart-months"), monthItems);
     line(document.getElementById("chart-hours"), hourItems);
     columns(document.getElementById("chart-weekdays"), weekdayItems);
+    hbars(document.getElementById("chart-states"), states);
     hbars(document.getElementById("chart-airports"), airports);
   };
   draw();
@@ -423,11 +426,13 @@ function render(s) {
     { title: "Day", get: (r) => WEEKDAYS[r.weekday - 1] },
     { title: "Completed", num: true, get: (r) => fmtInt(r.completed_flights) },
     { title: "% delayed", num: true, get: (r) => fmtPct(r.pct_delayed, 2) }], s.weekdays);
+  table(document.getElementById("table-states"), [{ title: "State", get: (r) => r.state }, ...metricCols], s.states);
   table(document.getElementById("table-airports"),
-    [{ title: "Airport", get: (r) => `${r.airport} · ${escapeHtml(shortAirport(r.airport, r.airport_name))}` }, ...metricCols], s.airports);
+    [{ title: "Airport", get: (r) => `${r.airport} · ${escapeHtml(r.airport_name || "")}<br>` +
+        `<span class="note">${escapeHtml(place(r.airport, r.city, r.state))}</span>` }, ...metricCols], s.airports);
   const routeCols = [
-    { title: "Route", get: (r) => `${escapeHtml(shortAirport(r.origin, r.origin_name))} → ` +
-        `${escapeHtml(shortAirport(r.destination, r.destination_name))}<br>` +
+    { title: "Route", get: (r) => `${escapeHtml(place(r.origin, r.origin_city, r.origin_state))} → ` +
+        `${escapeHtml(place(r.destination, r.destination_city, r.destination_state))}<br>` +
         `<span class="note">${r.origin} → ${r.destination}</span>` },
     { title: "Completed", num: true, get: (r) => fmtInt(r.completed_flights) },
     { title: "% delayed", num: true, get: (r) => fmtPct(r.pct_delayed, 1) }];
@@ -442,6 +447,8 @@ function render(s) {
     `<strong>Data quality:</strong> ${escapeHtml(d.excluded_from_delay_metrics)}; ${fmtInt(o.delay_outliers)} flights in scope.`,
     `<strong>Validation:</strong> rebuilding ANAC's published delay category from this pipeline's calculation matches in ` +
       `${fmtPct(s.anac_agreement.pct_agreement, 2)} of ${fmtInt(s.anac_agreement.flights)} completed flights.`,
+    `<strong>Airports:</strong> names, cities and states come from ANAC's public aerodrome registry, which covers ` +
+      `${fmtPct(s.aerodrome_coverage.pct_known_origin, 2)} of departures in scope (the rest are private airstrips).`,
     `Yearly rates are computed from all flights of the year, not averaged from monthly rates.`,
   ].map((t) => `<li>${t}</li>`).join("");
   document.getElementById("footer").innerHTML =

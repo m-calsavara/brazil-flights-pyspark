@@ -13,7 +13,7 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 from flights.config import DELAY_THRESHOLD_MIN
-from flights.gold import anac_delay_category, filter_scope, punctuality_metrics, reliable
+from flights.gold import add_airport_info, anac_delay_category, filter_scope, punctuality_metrics, reliable
 
 MIN_AIRLINE_FLIGHTS = 10_000  # airlines with fewer scheduled flights in the year are left out
 MIN_AIRPORT_FLIGHTS = 20_000  # scheduled departures in the year
@@ -80,22 +80,39 @@ def by_weekday(scope: DataFrame) -> list[dict]:
 
 
 def by_airport(scope: DataFrame) -> list[dict]:
-    metrics = scope.groupBy(F.col("origin").alias("airport")).agg(*punctuality_metrics())
-    airport_names = names(scope, "origin", "origin_name").withColumnRenamed("origin", "airport")
+    """Name, city and state come from ANAC's aerodrome registry (add_airport_info)."""
+    info = [F.col(f"origin_{c}").alias(c) for c in ["airport_name", "city", "state"]]
     return rows(
-        metrics.filter(F.col("scheduled_flights") >= MIN_AIRPORT_FLIGHTS)
-        .join(airport_names.withColumnRenamed("origin_name", "airport_name"), "airport", "left")
+        scope.groupBy(F.col("origin").alias("airport"), *info)
+        .agg(*punctuality_metrics())
+        .filter(F.col("scheduled_flights") >= MIN_AIRPORT_FLIGHTS)
         .orderBy(F.desc("pct_delayed"))
     )
 
 
-def routes(scope: DataFrame) -> dict:
-    metrics = scope.groupBy("route", "origin", "destination").agg(*punctuality_metrics())
-    eligible = (
-        metrics.filter(F.col("completed_flights") >= MIN_ROUTE_FLIGHTS_YEAR)
-        .join(names(scope, "origin", "origin_name"), "origin", "left")
-        .join(names(scope, "destination", "destination_name"), "destination", "left")
+def by_state(scope: DataFrame) -> list[dict]:
+    """Departure state. Flights from aerodromes missing from the registry are left out here
+    (their count is reported in `aerodrome_coverage`)."""
+    return rows(
+        scope.filter(F.col("origin_state").isNotNull())
+        .groupBy(F.col("origin_state").alias("state"))
+        .agg(*punctuality_metrics())
+        .orderBy(F.desc("pct_delayed"))
     )
+
+
+def aerodrome_coverage(scope: DataFrame) -> dict:
+    row = scope.agg(
+        F.count(F.lit(1)).alias("flights"),
+        F.count("origin_state").alias("with_known_origin"),
+    ).first()
+    return {**row.asDict(), "pct_known_origin": round(100 * row.with_known_origin / row.flights, 2)}
+
+
+def routes(scope: DataFrame) -> dict:
+    places = [F.col(c) for c in ["origin_city", "origin_state", "destination_city", "destination_state"]]
+    metrics = scope.groupBy("route", "origin", "destination", *places).agg(*punctuality_metrics())
+    eligible = metrics.filter(F.col("completed_flights") >= MIN_ROUTE_FLIGHTS_YEAR)
     return {
         "worst": rows(eligible.orderBy(F.desc("pct_delayed"), F.desc("completed_flights")).limit(TOP_ROUTES)),
         "best": rows(eligible.orderBy("pct_delayed", F.desc("completed_flights")).limit(TOP_ROUTES)),
@@ -113,9 +130,10 @@ def anac_agreement(silver: DataFrame) -> dict:
     return {"flights": row.flights, "matching_flights": row.matching_flights, "pct_agreement": pct}
 
 
-def summarize_year(silver: DataFrame, year: int) -> dict:
-    """Every yearly figure in one dict. `silver` is the full Silver table; only `year` is kept."""
-    silver_year = silver.filter(F.col("ref_month").startswith(f"{year}-")).cache()
+def summarize_year(silver: DataFrame, aerodromes: DataFrame, year: int) -> dict:
+    """Every yearly figure in one dict. `silver` is the full Silver table; only `year` is kept.
+    `aerodromes` is the Silver aerodrome registry (names, cities, states)."""
+    silver_year = add_airport_info(silver.filter(F.col("ref_month").startswith(f"{year}-")), aerodromes).cache()
     scope = filter_scope(silver_year).cache()
     try:
         return {
@@ -133,6 +151,8 @@ def summarize_year(silver: DataFrame, year: int) -> dict:
             "hours": by_hour(scope),
             "weekdays": by_weekday(scope),
             "airports": by_airport(scope),
+            "states": by_state(scope),
+            "aerodrome_coverage": aerodrome_coverage(scope),
             "routes": routes(scope),
             "anac_agreement": anac_agreement(silver_year),
         }

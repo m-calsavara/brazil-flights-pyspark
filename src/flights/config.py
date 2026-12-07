@@ -20,6 +20,11 @@ class Paths:
         return self._join("raw", "vra")
 
     @property
+    def raw_aerodromes(self) -> str:
+        """ANAC's public aerodrome registry (a single CSV, replaced by each new download)."""
+        return self._join("raw", "aerodromes")
+
+    @property
     def bronze(self) -> str:
         """Raw data stored as Parquet, every column as string."""
         return self._join("bronze", "vra")
@@ -28,6 +33,11 @@ class Paths:
     def silver(self) -> str:
         """Clean, typed data with derived columns."""
         return self._join("silver", "flights")
+
+    @property
+    def silver_aerodromes(self) -> str:
+        """Clean aerodrome registry: one row per ICAO code, used to enrich Gold."""
+        return self._join("silver", "aerodromes")
 
     def gold(self, table: str) -> str:
         """Aggregated tables, ready for analysis."""

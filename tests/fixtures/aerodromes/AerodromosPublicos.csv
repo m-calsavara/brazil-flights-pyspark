@@ -1,0 +1,8 @@
+Atualizado em: 2026-11-15
+Código OACI;CIAD;Nome;Município;UF;Município Servido;UF Servido;LATGEOPOINT;LONGEOPOINT;Latitude;Longitude;Altitude;Operação Diurna;Operação Noturna;Situação;Validade do Registro;Portaria de Registro;Link Portaria
+SBGR;SP0002;Aeroporto Fictício A;CIDADE FICTÍCIA A;São Paulo;São Fictício;São Paulo;-23.43;-46.47;23°25'48"S;046°28'12"W;750,0;VFR;VFR;Cadastrado;;;
+SBRJ;RJ0002;Aeroporto Fictício B;CIDADE FICTÍCIA B;;Cidade Fictícia B;;-22.91;-43.16;22°54'36"S;043°09'36"W;3,0;VFR;VFR;Cadastrado;;;
+SBBR;DF0001;Aeroporto Fictício C;CIDADE FICTÍCIA C;Distrito Federal;Cidade Fictícia C;Distrito Federal;-15.87;-47.92;15°52'12"S;047°55'12"W;1066,0;VFR;VFR;Cadastrado;;;
+SBSV;BA0001;Aeroporto Fictício D;CIDADE FICTÍCIA D;Bahia;Cidade Fictícia D;Bahia;-12.91;-38.33;12°54'36"S;038°19'48"W;20,0;VFR;VFR;Cadastrado;;;
+SBKP;SP0003;Aeroporto Fictício E;CIDADE FICTÍCIA E;São Paulo;;São Paulo;-23.01;-47.13;23°00'36"S;047°07'48"W;661,0;VFR;VFR;Cadastrado;;;
+INVALID;XX0001;Linha inválida;;;;;;;;;;;;Cadastrado;;;

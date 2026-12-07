@@ -40,8 +40,8 @@ A project where you only ran someone else's code won't convince anyone. Ideas, f
 
 1. **New Gold table**: average delay by month of the year (seasonality: are July and December holidays worse?).
 2. **New quality rule**: negative flight duration or longer than 12 hours.
-3. **Enrichment**: download ANAC's public aerodrome registry and *join* it to get each airport's city and state.
-   That gives you a "delay ranking by state".
+3. ~~**Enrichment**: download ANAC's public aerodrome registry and *join* it to get each airport's city and state.~~
+   Done: `src/flights/aerodromes.py` and the `state_punctuality` Gold table.
 4. **Delta Lake** instead of Parquet.
 
 For each change: write the test first (or alongside), then run `make test` and `make lint`.

@@ -5,8 +5,12 @@ Questions:
   2. Which departure airports have the most delays?                  -> airport_punctuality
   3. At what hour and weekday do delays concentrate?                 -> delays_by_hour_weekday
   4. Which routes are the most problematic each month?               -> route_ranking
+  5. Which states have the most delays?                              -> state_punctuality
 Validation:
-  5. Does our delay calculation agree with ANAC's own categories?    -> anac_crosscheck
+  6. Does our delay calculation agree with ANAC's own categories?    -> anac_crosscheck
+
+Airport names, cities and states come from ANAC's aerodrome registry (aerodromes.py), joined here
+by `add_airport_info`: Silver keeps only flights, so a new registry doesn't require reprocessing them.
 """
 
 from collections.abc import Callable
@@ -14,6 +18,7 @@ from collections.abc import Callable
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
+from flights.aerodromes import coverage
 from flights.config import GOLD_LINE_TYPES, MIN_ROUTE_FLIGHTS
 
 
@@ -59,10 +64,41 @@ def airline_punctuality(silver: DataFrame) -> DataFrame:
     )
 
 
+AIRPORT_INFO = ["airport_name", "city", "state", "latitude", "longitude"]
+
+
+def add_airport_info(flights: DataFrame, aerodromes: DataFrame) -> DataFrame:
+    """Add origin_* and destination_* columns (name, city, state, coordinates) from the registry.
+    LEFT joins: a flight from an aerodrome missing from the registry is kept, with nulls.
+    The registry is small, so Spark broadcasts it (no shuffle of the flights)."""
+    for side in ["origin", "destination"]:
+        info = aerodromes.select(
+            F.col("icao").alias(side), *[F.col(c).alias(f"{side}_{c}") for c in AIRPORT_INFO]
+        )
+        flights = flights.join(F.broadcast(info), side, "left")
+    return flights
+
+
 def airport_punctuality(silver: DataFrame) -> DataFrame:
+    """One row per month and departure airport. Expects add_airport_info to have run."""
     return (
         filter_scope(silver)
-        .groupBy("ref_month", F.col("origin").alias("airport"))
+        .groupBy(
+            "ref_month",
+            F.col("origin").alias("airport"),
+            *[F.col(f"origin_{c}").alias(c) for c in AIRPORT_INFO],
+        )
+        .agg(*punctuality_metrics())
+        .orderBy("ref_month", F.desc("scheduled_flights"))
+    )
+
+
+def state_punctuality(silver: DataFrame) -> DataFrame:
+    """One row per month and departure state. Flights from aerodromes outside the registry
+    land in state = null (kept, not hidden: the row shows how many there are)."""
+    return (
+        filter_scope(silver)
+        .groupBy("ref_month", F.col("origin_state").alias("state"))
         .agg(*punctuality_metrics())
         .orderBy("ref_month", F.desc("scheduled_flights"))
     )
@@ -134,13 +170,19 @@ GOLD_TABLES: dict[str, Callable[[DataFrame], DataFrame]] = {
     "airport_punctuality": airport_punctuality,
     "delays_by_hour_weekday": delays_by_hour_weekday,
     "route_ranking": route_ranking,
+    "state_punctuality": state_punctuality,
     "anac_crosscheck": anac_crosscheck,
 }
 
 
-def run_gold(spark: SparkSession, source: str, target_for: Callable[[str], str]) -> None:
-    """target_for: function that takes a table name and returns its path (Paths.gold)."""
-    silver = spark.read.parquet(source).cache()  # read once per table: caching avoids re-reading
+def run_gold(spark: SparkSession, source: str, aerodromes: str, target_for: Callable[[str], str]) -> None:
+    """source: Silver flights; aerodromes: Silver aerodrome registry;
+    target_for: function that takes a table name and returns its path (Paths.gold)."""
+    registry = spark.read.parquet(aerodromes)
+    flights = spark.read.parquet(source)
+    coverage(filter_scope(flights), registry)
+    # read once per table: caching avoids re-reading and re-joining
+    silver = add_airport_info(flights, registry).cache()
     for name, build in GOLD_TABLES.items():
         table = build(silver)
         # Gold tables are small: a single file is easier to load into BigQuery or open with pandas
