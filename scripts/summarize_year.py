@@ -15,6 +15,7 @@ from pathlib import Path
 from flights.config import Paths
 from flights.spark import create_spark
 from flights.summary import summarize_year
+from flights.tables import read_table
 
 
 def main() -> None:
@@ -27,7 +28,7 @@ def main() -> None:
 
     spark = create_spark("summary")
     paths = Paths(args.base)
-    summary = summarize_year(spark.read.parquet(paths.silver), spark.read.parquet(paths.silver_aerodromes), args.year)
+    summary = summarize_year(read_table(spark, paths.silver), read_table(spark, paths.silver_aerodromes), args.year)
     spark.stop()
 
     if summary["silver_rows"] == 0:

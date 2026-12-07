@@ -30,5 +30,10 @@ docker-pipeline: docker-build  ## Run the pipeline inside Docker
 docker-test: docker-build  ## Run the tests inside Docker
 	docker run --rm brazil-flights-pyspark pytest
 
-package:  ## Build dist/flights.zip to ship to Dataproc (GCP)
-	mkdir -p dist && rm -f dist/flights.zip && cd src && zip -rq ../dist/flights.zip flights -x '*__pycache__*'
+DELTA_SPARK = $(shell python -c "import tomllib; print([d for d in tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies'] if d.startswith('delta-spark')][0])")
+
+package:  ## Build dist/flights.zip (code + delta Python package) to ship to Dataproc (GCP)
+	mkdir -p dist/py && rm -f dist/flights.zip
+	pip install --quiet --no-deps --upgrade --target dist/py "$(DELTA_SPARK)"
+	cp -r src/flights dist/py/
+	cd dist/py && zip -rq ../flights.zip flights delta -x '*__pycache__*'

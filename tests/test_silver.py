@@ -135,3 +135,21 @@ def test_delay_outlier_flag(silver):
 def test_is_delay_outlier(spark, delay, expected):
     df = spark.createDataFrame([(delay,)], "delay double")
     assert df.select(is_delay_outlier(F.col("delay")).alias("x")).first().x is expected
+
+
+def test_cross_month_duplicate_resolved_deterministically(spark):
+    # the same flight listed in two monthly files (departed 1 Aug 00:20): the August copy must win,
+    # whatever the input order (dropDuplicates would keep an arbitrary one)
+    from flights.silver import drop_invalid_and_duplicates
+
+    schema = (
+        "ref_month string, airline string, flight_number string, origin string, destination string, "
+        "scheduled_departure timestamp, actual_departure timestamp"
+    )
+    rows = [
+        ("2025-07", "AAA", "9", "SBGR", "SBRJ", None, datetime(2025, 8, 1, 0, 20)),
+        ("2025-08", "AAA", "9", "SBGR", "SBRJ", None, datetime(2025, 8, 1, 0, 20)),
+    ]
+    for ordered in (rows, rows[::-1]):
+        kept = drop_invalid_and_duplicates(spark.createDataFrame(ordered, schema)).collect()
+        assert [r.ref_month for r in kept] == ["2025-08"]

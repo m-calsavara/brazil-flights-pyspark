@@ -20,6 +20,7 @@ from pyspark.sql import functions as F
 
 from flights.aerodromes import coverage
 from flights.config import GOLD_LINE_TYPES, MIN_ROUTE_FLIGHTS
+from flights.tables import read_table
 
 
 def reliable(column: str) -> Column:
@@ -178,14 +179,15 @@ GOLD_TABLES: dict[str, Callable[[DataFrame], DataFrame]] = {
 def run_gold(spark: SparkSession, source: str, aerodromes: str, target_for: Callable[[str], str]) -> None:
     """source: Silver flights; aerodromes: Silver aerodrome registry;
     target_for: function that takes a table name and returns its path (Paths.gold)."""
-    registry = spark.read.parquet(aerodromes)
-    flights = spark.read.parquet(source)
+    registry = read_table(spark, aerodromes)
+    flights = read_table(spark, source)
     coverage(filter_scope(flights), registry)
     # read once per table: caching avoids re-reading and re-joining
     silver = add_airport_info(flights, registry).cache()
     for name, build in GOLD_TABLES.items():
         table = build(silver)
-        # Gold tables are small: a single file is easier to load into BigQuery or open with pandas
+        # Gold tables are small: a single file is easier to load into BigQuery or open with pandas.
+        # Plain Parquet on purpose (not Delta): see tables.py
         table.coalesce(1).write.mode("overwrite").parquet(target_for(name))
         print(f"[gold] {name}: {table.count():,} rows")
     silver.unpersist()

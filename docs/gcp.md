@@ -76,6 +76,17 @@ bash gcp/03_run_pipeline.sh
 Follow it under *Console → Dataproc → Serverless → Batches*. The logs show the same
 `[bronze]`, `[silver]`, `[quality]` and `[gold]` messages as a local run.
 
+Extra arguments are passed to the pipeline, e.g. `bash gcp/03_run_pipeline.sh --months 2025-12` for an
+incremental run.
+
+**Delta Lake on Dataproc.** Locally, `delta-spark` downloads its jars from Maven when the session starts.
+Dataproc Serverless workers have no internet access (only Private Google Access), so the script does it ahead
+of time: it downloads `delta-spark_2.13` and `delta-storage` (version pinned in the script, same as
+`pyproject.toml`) and uploads them to `gs://BUCKET/jars/`, passed with `--jars`; the Delta settings go in
+`--properties`; the `delta` Python package is shipped inside `flights.zip` next to the code (`make package`).
+*Not verified yet*: this path needs a billing account. The zip was checked to import `delta` and `flights`
+in the Docker image, and the Maven URLs resolve.
+
 ### 5. Load into BigQuery
 
 ```bash
@@ -98,6 +109,7 @@ bash gcp/05_cleanup.sh
 | `Permission denied` / `403` | Your account needs permissions on the project (Editor or Owner works on a personal project). |
 | `Bucket name already taken` | Bucket names are global. Change `BUCKET` in `config.sh`. |
 | `No CSV files found in gs://...` | Check that step 3 uploaded the files to `gs://BUCKET/raw/vra/`. |
+| `ClassNotFoundException: ...DeltaSparkSessionExtension` | The Delta jars are missing: check `gs://BUCKET/jars/` and the `--jars` flag. |
 
 ## Why Dataproc Serverless?
 

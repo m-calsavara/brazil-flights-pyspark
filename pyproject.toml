@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Data pipeline for Brazilian scheduled flights (ANAC/VRA) with PySpark and a medallion architecture"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["pyspark==4.0.1"]
+# delta-spark 4.0.x is the Delta Lake line built for Spark 4.0.x
+dependencies = ["pyspark==4.0.1", "delta-spark==4.0.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]

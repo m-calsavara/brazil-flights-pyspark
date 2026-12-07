@@ -19,6 +19,7 @@ from pyspark.sql import functions as F
 
 from flights.bronze import list_csv_files
 from flights.columns import normalize_columns
+from flights.tables import read_table, write_table
 
 ENCODING = "ISO-8859-1"
 
@@ -77,9 +78,9 @@ def run_aerodromes(spark: SparkSession, source: str, target: str) -> DataFrame:
             f"No aerodrome registry in {source}. Run first: python scripts/download_data.py --aerodromes"
         )
     registry = transform_aerodromes(read_registry(spark, source))
-    # small table: one file is enough
-    registry.coalesce(1).write.mode("overwrite").parquet(target)
-    result = spark.read.parquet(target)
+    # small table: one file is enough. Delta keeps previous registry versions in its history.
+    write_table(registry.coalesce(1), target, partition_by=None)
+    result = read_table(spark, target)
     print(f"[aerodromes] {result.count():,} aerodromes written to {target}")
     return result
 

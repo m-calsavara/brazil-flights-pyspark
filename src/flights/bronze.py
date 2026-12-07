@@ -15,6 +15,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from flights.columns import normalize_columns
+from flights.tables import is_table, months_predicate, read_table, write_table
 
 FILE_PATTERN = re.compile(r"VRA_(\d{4})_?(\d{1,2})\.csv$", re.IGNORECASE)
 
@@ -66,17 +67,30 @@ def read_vra_file(spark: SparkSession, path: str) -> DataFrame:
     )
 
 
-def run_bronze(spark: SparkSession, source: str, target: str) -> int:
+def run_bronze(spark: SparkSession, source: str, target: str, months: list[str] | None = None) -> int:
+    """Load the monthly CSVs into the Bronze Delta table.
+
+    months=None   -> every file, full refresh of the table.
+    months=[...]  -> only those months' files; the other months of the table stay untouched
+                     (replaceWhere: the swap is atomic, a failed run leaves the old data in place)."""
     files = list_csv_files(spark, source)
     if not files:
         raise FileNotFoundError(f"No CSV files found in {source}. Run first: python scripts/download_data.py")
+    if months is not None:
+        files = [f for f in files if ref_month_from_file(f) in months]
+        if not files:
+            raise FileNotFoundError(f"No CSV files for months {months} in {source}")
     print(f"[bronze] {len(files)} file(s) found")
 
     dfs = [read_vra_file(spark, f) for f in files]
     # unionByName matches columns by name; allowMissingColumns covers months with different columns
     bronze = reduce(lambda a, b: a.unionByName(b, allowMissingColumns=True), dfs)
 
-    bronze.write.mode("overwrite").partitionBy("ref_month").parquet(target)
-    total = spark.read.parquet(target).count()
-    print(f"[bronze] {total:,} rows written to {target}")
+    incremental = months is not None and is_table(spark, target)
+    write_table(bronze, target, months if incremental else None)
+    written = read_table(spark, target)
+    if months is not None:
+        written = written.filter(months_predicate(months))
+    total = written.count()
+    print(f"[bronze] {total:,} rows written to {target}" + (f" (months {', '.join(months)})" if months else ""))
     return total

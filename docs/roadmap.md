@@ -12,7 +12,7 @@ each decision was made.
    ```python
    from flights.spark import create_spark
    spark = create_spark()
-   bronze = spark.read.parquet("data/bronze/vra")
+   bronze = spark.read.format("delta").load("data/bronze/vra")
    bronze.printSchema()
    bronze.show(5, truncate=False)
    ```
@@ -29,6 +29,7 @@ Read in this order and try to answer the questions:
 | `columns.py` + `silver.select_columns` | Why `coalesce` across name variants? (Hint: run `test_canonical_columns_across_formats` and see.) |
 | `silver.py` | Why `try_to_timestamp` instead of `to_timestamp`? (Hint: Spark 4 ANSI mode.) Why drop invalid rows **before** computing delays? |
 | `quality.py` | Why compute every rule in one aggregation instead of one `count()` per rule? |
+| `tables.py` | What does `replaceWhere` do that a plain `overwrite` would not? |
 | `gold.py` | What's the difference between `groupBy` and `Window`? Why `.cache()` the Silver table? Why `coalesce(1)` on write? |
 
 Spark concepts worth studying here: *lazy evaluation* (transformations vs actions),
@@ -42,7 +43,11 @@ A project where you only ran someone else's code won't convince anyone. Ideas, f
 2. **New quality rule**: negative flight duration or longer than 12 hours.
 3. ~~**Enrichment**: download ANAC's public aerodrome registry and *join* it to get each airport's city and state.~~
    Done: `src/flights/aerodromes.py` and the `state_punctuality` Gold table.
-4. **Delta Lake** instead of Parquet.
+4. ~~**Delta Lake** instead of Parquet.~~
+   Done: `src/flights/tables.py`, `MERGE` in `silver.py`, incremental `--months`.
+   Questions to answer: why `MERGE` in Silver but `replaceWhere` in Bronze? Why does Gold stay Parquet?
+   What does `record_hash` save? What does `versionAsOf` show after a reload?
+5. **Airflow** (or Cloud Composer) to run the monthly load.
 
 For each change: write the test first (or alongside), then run `make test` and `make lint`.
 

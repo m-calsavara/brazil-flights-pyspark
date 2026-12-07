@@ -31,10 +31,10 @@ the same code.
 flowchart LR
     A[ANAC<br/>monthly VRA CSVs] -->|download_data.py| B[(raw/<br/>CSV)]
     R[ANAC<br/>aerodrome registry] -->|download_data.py --aerodromes| B
-    B -->|bronze.py| C[(Bronze<br/>Parquet, raw strings)]
-    C -->|silver.py + quality.py| D[(Silver<br/>clean and typed)]
-    B -->|aerodromes.py| D2[(Silver<br/>aerodromes)]
-    D -->|gold.py| E[(Gold<br/>6 aggregated tables)]
+    B -->|bronze.py| C[(Bronze<br/>Delta, raw strings)]
+    C -->|silver.py + quality.py<br/>MERGE| D[(Silver<br/>Delta, clean and typed)]
+    B -->|aerodromes.py| D2[(Silver<br/>Delta, aerodromes)]
+    D -->|gold.py| E[(Gold<br/>Parquet, 6 tables)]
     D2 -->|join: name, city, state| E
     E -->|bq load| F[BigQuery]
     D -->|summarize_year.py| G[Project page<br/>GitHub Pages]
@@ -50,16 +50,16 @@ flowchart LR
 
 | Layer | What it does |
 |---|---|
-| **Bronze** | Reads the CSVs, skips the extra line above the header, strips the BOM, standardizes column names and writes Parquet partitioned by month. No values are changed. |
-| **Silver** | Unifies column names that changed over the years, parses timestamps in several formats, turns `null`/`N/A` into real nulls, drops duplicates and invalid rows, computes delays and time dimensions. Runs **data quality checks**. |
+| **Bronze** | Reads the CSVs, skips the extra line above the header, strips the BOM, standardizes column names and writes a **Delta** table partitioned by month. No values are changed. |
+| **Silver** | Unifies column names that changed over the years, parses timestamps in several formats, turns `null`/`N/A` into real nulls, drops duplicates and invalid rows, computes delays and time dimensions. Runs **data quality checks**. Stored as **Delta**; a monthly reload is a `MERGE`. |
 | **Silver (aerodromes)** | Reads ANAC's public aerodrome registry (Latin-1 encoded), keeps one row per ICAO code with name, city, state and coordinates. Reference data: a dimension for Gold. |
 | **Gold** | Aggregates punctuality metrics (% delayed, % cancelled, mean and median delay) by airline, airport, state, hour and route, with a monthly ranking built with *window functions*. Airports get their name, city and state from the registry (broadcast join). |
 
 ## Stack
 
 - **PySpark 4.0** (DataFrame API, window functions, partitioning)
-- **Parquet** as the storage format
-- **pytest** for unit and end-to-end tests (59 tests)
+- **Delta Lake 4.0** for Bronze and Silver (ACID writes, `MERGE`, time travel); plain **Parquet** for Gold
+- **pytest** for unit and end-to-end tests (67 tests)
 - **Docker** for a reproducible environment
 - **GitHub Actions** for CI (lint + tests on every push)
 - **Google Cloud**: Cloud Storage, Dataproc Serverless and BigQuery
@@ -94,6 +94,25 @@ spark = create_spark()
 spark.read.parquet("data/gold/airline_punctuality").show()
 ```
 
+#### Incremental runs and time travel (Delta Lake)
+
+Without `--months` the pipeline does a **full refresh** (rewrites Bronze and Silver). With `--months` it
+reprocesses only those months, like a dbt incremental model:
+
+```bash
+python -m flights.main --months 2025-12          # or 2025-11,2025-12
+```
+
+Bronze replaces just those partitions (`replaceWhere`); Silver applies a `MERGE` and prints how many rows were
+inserted, updated and deleted. Re-running a month that did not change prints `0 / 0 / 0`. Every write is a new
+table version, so earlier states stay readable:
+
+```python
+from delta.tables import DeltaTable
+DeltaTable.forPath(spark, "data/silver/flights").history().select("version", "operation", "operationMetrics").show(truncate=False)
+spark.read.format("delta").option("versionAsOf", 0).load("data/silver/flights")   # the table before the MERGE
+```
+
 ### Option 3: Google Cloud
 
 Step-by-step guide in [`docs/gcp.md`](docs/gcp.md). In short:
@@ -115,7 +134,8 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 ```
 ├── src/flights/
 │   ├── config.py       # paths (local or gs://) and parameters
-│   ├── spark.py        # SparkSession factory
+│   ├── spark.py        # SparkSession factory (Delta Lake enabled)
+│   ├── tables.py       # Delta read/write helpers (full refresh or month replace)
 │   ├── columns.py      # column name standardization
 │   ├── bronze.py       # CSV ingestion
 │   ├── silver.py       # cleaning and transformation
@@ -169,7 +189,19 @@ The ANAC files are not "just read and go". The pipeline handles:
   kept with an empty state (LEFT join, coverage printed on every run). The city is the one the airport
   *serves* (SBSG serves Natal, though it sits in São Gonçalo do Amarante).
 - **Gold scope**: domestic passenger flights only (line type `N`); cargo flights are excluded.
-- **Idempotency**: reprocessing a month replaces only that month's partition (`partitionOverwriteMode=dynamic`).
+- **Delta Lake for Bronze and Silver, Parquet for Gold**: ANAC republishes months (late corrections), so
+  reloading one month must not rewrite the whole year. Bronze replaces only the months given (`replaceWhere`);
+  Silver uses `MERGE` on the flight key (airline, flight number, origin, destination, departure) and updates a
+  row only when its content changed (`record_hash`, a SHA-256 of the row), so an unchanged month causes no
+  writes. Rows that disappeared from a republished month are deleted (`whenNotMatchedBySourceDelete`, limited
+  to the months processed). Gold stays plain Parquet: it is rebuilt from Silver on every run, and BigQuery
+  loads `*.parquet` files directly; a Delta folder keeps old files until `VACUUM`, which `bq load` would count twice.
+- **Idempotency**: running the same months again gives the same tables (`MERGE` reports 0 inserted, 0 updated,
+  0 deleted).
+- **One flight in two monthly files**: a flight leaving just after midnight on the 1st can appear in both
+  months' files (2025 had one: ARG 1249, 2025-08-01 00:20, in the July and August files). Silver keeps one
+  copy by a fixed rule (the file whose month matches the departure date wins), so a full run always gives the
+  same answer. In an incremental run the other month is not reloaded, so the pipeline prints a warning instead.
 - **Source values stay in Portuguese** (e.g. flight status `REALIZADO`/`CANCELADO`); all code and output
   column names are in English.
 
@@ -219,7 +251,7 @@ numbers, with charts, are on the [project page](https://m-calsavara.github.io/br
 
 ## Next steps
 
-- [ ] Replace Parquet with **Delta Lake** (time travel, `MERGE` for incremental loads)
+- [x] **Delta Lake** for Bronze and Silver (incremental `--months` with `MERGE`, time travel): `tables.py`
 - [ ] Orchestrate with **Airflow** (or Cloud Composer) to run monthly
 - [x] Enrich with ANAC's aerodrome registry (city and state for each airport): `aerodromes.py`, `state_punctuality`
 

@@ -4,11 +4,13 @@ Each step is a small function that takes and returns a DataFrame.
 That keeps the code easy to read and, above all, easy to test (see tests/).
 """
 
-from pyspark.sql import Column, DataFrame, SparkSession
+from delta.tables import DeltaTable
+from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
 from flights.columns import CANONICAL_COLUMNS, find_columns
 from flights.config import DELAY_THRESHOLD_MIN, MAX_EARLY_DEPARTURE_MIN, MAX_LATE_DEPARTURE_MIN
+from flights.tables import is_table, last_operation, months_predicate, read_table, write_table
 
 NULL_MARKERS = ["", "null", "NULL", "N/A", "n/a", "NA"]
 
@@ -23,6 +25,11 @@ TIMESTAMP_FORMATS = [
 ]
 
 TIMESTAMP_COLUMNS = ["scheduled_departure", "actual_departure", "scheduled_arrival", "actual_arrival"]
+
+# Natural key of a flight, together with its departure time (scheduled, or actual when there is none).
+# Used to remove duplicates AND as the MERGE key: MERGE needs every source row to match at most one
+# target row, and the dedup guarantees exactly that.
+KEY_COLUMNS = ["airline", "flight_number", "origin", "destination"]
 
 
 def select_columns(df: DataFrame) -> DataFrame:
@@ -124,14 +131,26 @@ def drop_invalid_and_duplicates(df: DataFrame) -> DataFrame:
 
     Non-regular operations (DI code != 0, e.g. extra flights) are completed WITHOUT a scheduled
     time. They are real flights, so Silver keeps them; Gold leaves them out of punctuality
-    metrics, which need a schedule. The same flight (airline + number + route + departure time,
-    scheduled or else actual) may appear only once."""
+    metrics, which need a schedule.
+
+    The same flight (airline + number + route + departure time, scheduled or else actual) may
+    appear only once. Which copy survives is DETERMINISTIC (dropDuplicates keeps an arbitrary one):
+      1. a copy whose file month (ref_month) is the month the flight departed: a flight around
+         midnight at month end can be listed in two monthly files;
+      2. otherwise the earliest file;
+      3. then the full row content, so even different rows with the same key always resolve the same way.
+    """
     departure = F.coalesce("scheduled_departure", "actual_departure")
+    in_departure_month = F.col("ref_month") == F.date_format(departure, "yyyy-MM")
+    window = Window.partitionBy(*KEY_COLUMNS, "_departure_key").orderBy(
+        in_departure_month.desc(), F.col("ref_month").asc(), F.to_json(F.struct(*sorted(df.columns))).asc()
+    )
     return (
         df.filter(F.col("airline").isNotNull() & departure.isNotNull())
         .withColumn("_departure_key", departure)
-        .dropDuplicates(["airline", "flight_number", "origin", "destination", "_departure_key"])
-        .drop("_departure_key")
+        .withColumn("_copy", F.row_number().over(window))
+        .filter(F.col("_copy") == 1)
+        .drop("_departure_key", "_copy")
     )
 
 
@@ -148,9 +167,75 @@ def transform_silver(bronze: DataFrame) -> DataFrame:
     )
 
 
-def run_silver(spark: SparkSession, source: str, target: str) -> DataFrame:
-    silver = transform_silver(spark.read.parquet(source))
-    silver.write.mode("overwrite").partitionBy("ref_month").parquet(target)
-    result = spark.read.parquet(target)
-    print(f"[silver] {result.count():,} rows written to {target}")
+def add_record_hash(df: DataFrame) -> DataFrame:
+    """Fingerprint of every column. MERGE compares it to update only rows that really changed,
+    so its metrics tell how many flights ANAC actually corrected when it republished a month."""
+    return df.withColumn("record_hash", F.sha2(F.to_json(F.struct(*sorted(df.columns))), 256))
+
+
+def merge_condition(months: list[str]) -> str:
+    # <=> is null-safe equality (null <=> null is true); a flight number could be missing
+    keys = [f"t.{c} <=> s.{c}" for c in KEY_COLUMNS]
+    departure = (
+        "coalesce(t.scheduled_departure, t.actual_departure) <=> coalesce(s.scheduled_departure, s.actual_departure)"
+    )
+    # filtering the target on the months lets Delta read only those partitions
+    return " AND ".join([months_predicate(months, alias="t"), "t.ref_month = s.ref_month", *keys, departure])
+
+
+def warn_cross_month_duplicates(existing: DataFrame, incoming: DataFrame, months: list[str]) -> int:
+    """An incremental run deduplicates only inside the months it processes. A flight listed in two
+    monthly files (around midnight at month end) can then exist in two months. Rare (1 flight in
+    2025), so it is reported rather than resolved here: a full refresh applies the dedup rule."""
+    departure = F.coalesce("scheduled_departure", "actual_departure").alias("_departure_key")
+    keys = [*KEY_COLUMNS, "_departure_key"]
+    others = existing.filter(f"NOT ({months_predicate(months)})").select(*KEY_COLUMNS, departure)
+    n = incoming.select(*KEY_COLUMNS, departure).join(others, keys, "left_semi").count()
+    if n:
+        print(f"[silver] WARNING: {n} flight(s) of {', '.join(months)} also exist in another month; "
+              "a full refresh (no --months) keeps one copy")
+    return n
+
+
+def merge_into_silver(spark: SparkSession, silver: DataFrame, target: str, months: list[str]) -> dict:
+    """Upsert the given months: insert new flights, update changed ones, delete flights that
+    disappeared from those months in the source (only inside those months: the rest is untouched)."""
+    (
+        DeltaTable.forPath(spark, target)
+        .alias("t")
+        .merge(silver.alias("s"), merge_condition(months))
+        .whenMatchedUpdateAll(condition="t.record_hash <> s.record_hash")
+        .whenNotMatchedInsertAll()
+        .whenNotMatchedBySourceDelete(condition=months_predicate(months, alias="t"))
+        .execute()
+    )
+    m = last_operation(spark, target)["metrics"]
+    counts = {
+        "inserted": int(m.get("numTargetRowsInserted", 0)),
+        "updated": int(m.get("numTargetRowsUpdated", 0)),
+        "deleted": int(m.get("numTargetRowsDeleted", 0)),
+    }
+    print(f"[silver] MERGE {', '.join(months)}: {counts['inserted']:,} inserted, "
+          f"{counts['updated']:,} updated, {counts['deleted']:,} deleted")
+    return counts
+
+
+def run_silver(spark: SparkSession, source: str, target: str, months: list[str] | None = None) -> DataFrame:
+    """months=None -> full refresh; months=[...] -> MERGE those months into the existing table.
+    Returns the Silver rows of the processed months (all rows on a full refresh), for the quality checks."""
+    bronze = read_table(spark, source)
+    if months is not None:
+        bronze = bronze.filter(months_predicate(months))
+    silver = add_record_hash(transform_silver(bronze))
+
+    if months is None or not is_table(spark, target):
+        write_table(silver, target)
+    else:
+        warn_cross_month_duplicates(read_table(spark, target), silver, months)
+        merge_into_silver(spark, silver, target, months)
+
+    result = read_table(spark, target)
+    if months is not None:
+        result = result.filter(months_predicate(months))
+    print(f"[silver] {result.count():,} rows in {target}" + (f" for {', '.join(months)}" if months else ""))
     return result

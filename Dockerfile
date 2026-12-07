@@ -10,8 +10,17 @@ ENV PYTHONPATH=/app/src \
 
 WORKDIR /app
 COPY pyproject.toml README.md ./
+
+# Dependencies first, read from pyproject.toml (single source of versions). This layer and the next
+# only rebuild when pyproject.toml changes, not on every code change.
+RUN python -c "import tomllib, subprocess, sys; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--no-cache-dir', *p['dependencies'], *p['optional-dependencies']['dev']])"
+
+# Download the Delta Lake jars now (Spark fetches them from Maven on the first Delta session),
+# so running the container needs no internet access
+RUN python -c "from delta import configure_spark_with_delta_pip; from pyspark.sql import SparkSession; configure_spark_with_delta_pip(SparkSession.builder.master('local[1]')).getOrCreate().stop()"
+
 COPY src ./src
-RUN pip install --no-cache-dir -e ".[dev]"
+RUN pip install --no-cache-dir --no-deps -e .
 
 COPY . .
 
