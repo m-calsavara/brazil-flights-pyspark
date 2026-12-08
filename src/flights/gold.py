@@ -21,7 +21,7 @@ from pyspark.sql import functions as F
 from flights.aerodromes import coverage
 from flights.config import GOLD_LINE_TYPES, MIN_ROUTE_FLIGHTS
 from flights.spark import cached
-from flights.tables import read_gold, read_table, write_gold
+from flights.tables import read_table, write_table
 
 
 def reliable(column: str) -> Column:
@@ -187,5 +187,6 @@ def run_gold(spark: SparkSession, source: str, aerodromes: str, target_for: Call
     with cached(add_airport_info(flights, registry)) as silver:
         for name, build in GOLD_TABLES.items():
             table = build(silver)
-            write_gold(table, target_for(name))
-            print(f"[gold] {name}: {read_gold(spark, target_for(name)).count():,} rows")
+            # small tables, rebuilt in full every run: one file each, no partitions
+            write_table(table.coalesce(1), target_for(name), partition_by=None)
+            print(f"[gold] {name}: {read_table(spark, target_for(name)).count():,} rows")

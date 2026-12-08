@@ -4,9 +4,9 @@ A data pipeline that processes **every scheduled flight in Brazil** from ANAC's 
 (the VRA dataset, *Voo Regular Ativo*) to answer one question: **which airlines, airports, routes
 and times of day have the most delays and cancellations?**
 
-The project follows the **medallion architecture** (Bronze → Silver → Gold) and runs with the same code
-**locally with Docker**, on **Databricks** (serverless, Unity Catalog, deployed as an Asset Bundle) or on
-**Google Cloud** (Dataproc Serverless + Cloud Storage + BigQuery).
+The project follows the **medallion architecture** (Bronze → Silver → Gold, all **Delta Lake**) and runs on
+**Databricks** (serverless jobs, Unity Catalog, deployed as an Asset Bundle), refreshing itself every week
+from the ANAC website. The same code runs **locally with Docker**, where the tests run.
 
 ![CI](https://github.com/m-calsavara/brazil-flights-pyspark/actions/workflows/ci.yml/badge.svg)
 
@@ -29,17 +29,16 @@ The project follows the **medallion architecture** (Bronze → Silver → Gold) 
 
 ```mermaid
 flowchart LR
-    A[ANAC<br/>monthly VRA CSVs] -->|download_data.py| B[(raw/<br/>CSV)]
-    R[ANAC<br/>aerodrome registry] -->|download_data.py --aerodromes| B
-    B -->|bronze.py| C[(Bronze<br/>Delta, raw strings)]
-    C -->|silver.py + quality.py<br/>MERGE| D[(Silver<br/>Delta, clean and typed)]
-    B -->|aerodromes.py| D2[(Silver<br/>Delta, aerodromes)]
-    D -->|gold.py| E[(Gold<br/>Parquet, 6 tables)]
+    A[ANAC website<br/>monthly VRA CSVs<br/>+ aerodrome registry] -->|sync: new or changed<br/>files only| B[(Volume<br/>raw CSVs)]
+    B -->|bronze.py| C[(Bronze<br/>raw strings)]
+    C -->|silver.py + quality.py<br/>MERGE| D[(Silver<br/>clean and typed)]
+    B -->|aerodromes.py| D2[(Silver<br/>aerodromes)]
+    D -->|gold.py| E[(Gold<br/>6 tables)]
     D2 -->|join: name, city, state| E
-    E -->|bq load| F[BigQuery]
+    E --> F[Databricks SQL]
     D -->|summarize_year.py| G[Project page<br/>GitHub Pages]
 
-    subgraph "Local (Docker), Databricks (serverless + Unity Catalog) or GCP (Dataproc + GCS)"
+    subgraph "Databricks: weekly job, serverless, Unity Catalog (Delta tables)"
         B
         C
         D
@@ -58,16 +57,36 @@ flowchart LR
 ## Stack
 
 - **PySpark 4.0** (DataFrame API, window functions, partitioning)
-- **Delta Lake 4.0** for Bronze and Silver (ACID writes, `MERGE`, time travel); plain **Parquet** for Gold
-- **pytest** for unit and end-to-end tests (76 tests, including a Spark Connect compatibility check)
+- **Delta Lake 4.0** for every layer (ACID writes, `MERGE`, time travel)
+- **pytest** for unit and end-to-end tests (82 tests, including a Spark Connect compatibility check)
 - **Docker** for a reproducible environment
 - **GitHub Actions** for CI (lint + tests on every push)
-- **Databricks**: serverless jobs, Unity Catalog tables and volumes, Asset Bundles (infrastructure as code)
-- **Google Cloud**: Cloud Storage, Dataproc Serverless and BigQuery
+- **Databricks**: serverless jobs (scheduled, multi-task with a condition), Unity Catalog tables and volumes,
+  Asset Bundles (infrastructure as code), Databricks SQL
 
 ## How to run
 
-### Option 1: Docker (recommended)
+### On Databricks (Free Edition, no credit card)
+
+Step-by-step guide in [`docs/databricks.md`](docs/databricks.md). Everything on the Databricks side is defined
+in [`databricks.yml`](databricks.yml): a schema, a volume for the raw files and two jobs. The layers are Unity
+Catalog tables (`workspace.brazil_flights.silver_flights`...).
+
+```bash
+databricks auth login --host https://<your-workspace>.cloud.databricks.com
+databricks bundle deploy                       # schema, volume, jobs, code; the weekly refresh starts
+databricks bundle run monthly_refresh          # first load now: downloads from ANAC and runs the pipeline
+databricks bundle run pipeline --params months=2025-12   # reprocess chosen months by hand
+```
+
+| Job | What it does |
+|---|---|
+| `brazil-flights-monthly-refresh` | Every Monday: downloads new or republished ANAC files into the volume and, if any month changed, runs the pipeline for those months only. |
+| `brazil-flights-pipeline` | Bronze → Silver → quality → Gold (full refresh, or incremental with `months`), then the yearly summary for the project page. |
+
+Verified with the 2025 and 2026 data: the same row counts and Gold values as a local run.
+
+### Locally with Docker (development and tests)
 
 ```bash
 make data YEAR=2025 MONTHS=1-12   # downloads the ANAC CSVs into data/raw/vra/
@@ -75,7 +94,7 @@ make docker-pipeline              # runs Bronze -> Silver -> Gold
 make docker-test                  # runs the tests
 ```
 
-### Option 2: local Python
+### Locally with Python
 
 Requirements: Python 3.11+ and Java 17 or 21.
 
@@ -92,10 +111,10 @@ Results land in `data/gold/`. To explore them:
 ```python
 from flights.spark import create_spark
 spark = create_spark()
-spark.read.parquet("data/gold/airline_punctuality").show()
+spark.read.format("delta").load("data/gold/airline_punctuality").show()
 ```
 
-#### Incremental runs and time travel (Delta Lake)
+### Incremental runs and time travel (Delta Lake)
 
 Without `--months` the pipeline does a **full refresh** (rewrites Bronze and Silver). With `--months` it
 reprocesses only those months, like a dbt incremental model:
@@ -114,42 +133,11 @@ DeltaTable.forPath(spark, "data/silver/flights").history().select("version", "op
 spark.read.format("delta").option("versionAsOf", 0).load("data/silver/flights")   # the table before the MERGE
 ```
 
-### Option 3: Databricks (Free Edition, no credit card)
-
-Step-by-step guide in [`docs/databricks.md`](docs/databricks.md). The job, the schema and the volume are
-defined in [`databricks.yml`](databricks.yml). Here the layers are Unity Catalog tables
-(`workspace.brazil_flights.silver_flights`...) instead of folders. In short:
-
-```bash
-databricks auth login --host https://<your-workspace>.cloud.databricks.com
-databricks bundle deploy                                   # schema, volume, job, code
-databricks fs cp -r data/raw/vra dbfs:/Volumes/workspace/brazil_flights/files/raw/vra   # + raw/aerodromes
-databricks bundle run pipeline                             # or: --params months=2025-12
-```
-
-Verified with the full 2025 data: same row counts and same Gold values as the local run.
-
-### Option 4: Google Cloud
-
-Step-by-step guide in [`docs/gcp.md`](docs/gcp.md). In short:
-
-```bash
-# edit gcp/config.sh with your project ID
-bash gcp/01_setup.sh          # APIs, bucket, networking (once)
-bash gcp/02_upload_data.sh    # CSVs -> Cloud Storage
-bash gcp/03_run_pipeline.sh   # pipeline on Dataproc Serverless
-bash gcp/04_bigquery.sh       # Gold tables -> BigQuery
-bash gcp/05_cleanup.sh        # delete everything when you're done
-```
-
-**No billing account?** Run the pipeline locally and upload only the Gold tables to the free BigQuery sandbox:
-`python scripts/load_bigquery.py --project <your-project-id>` (details in [`docs/gcp.md`](docs/gcp.md)).
-
 ## Project structure
 
 ```
 ├── src/flights/
-│   ├── config.py       # paths (local, gs://, Databricks volume or catalog tables) and parameters
+│   ├── config.py       # paths (local folders, Databricks volume and catalog tables) and parameters
 │   ├── spark.py        # SparkSession factory (Delta Lake enabled), platform helpers
 │   ├── tables.py       # Delta read/write helpers (paths or catalog tables; full refresh or month replace)
 │   ├── columns.py      # column name standardization
@@ -160,14 +148,13 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 │   ├── gold.py         # analytical tables
 │   ├── summary.py      # yearly summary (README results and project page)
 │   └── main.py         # entry point (CLI)
-├── jobs/run_pipeline.py     # entry point for Dataproc and Databricks jobs
-├── databricks.yml           # Databricks Asset Bundle: schema, volume and job
-├── scripts/download_data.py # ANAC data download
-├── scripts/load_bigquery.py # local Gold tables -> BigQuery (sandbox-friendly)
+├── jobs/run_pipeline.py     # entry point of the Databricks pipeline job
+├── jobs/sync_anac.py        # Databricks task: download new or changed ANAC files
+├── databricks.yml           # Databricks Asset Bundle: schema, volume, pipeline job, weekly refresh job
+├── scripts/download_data.py # ANAC data download (--sync: only new or changed months)
 ├── scripts/summarize_year.py # yearly summary -> docs/data/summary_<year>.json
 ├── docs/index.html          # project page with the charts (GitHub Pages)
 ├── docs/databricks.md       # Databricks guide (what changed for serverless)
-├── gcp/                     # Google Cloud deployment scripts
 ├── tests/                   # tests + fictional test data
 ├── Dockerfile, Makefile, pyproject.toml
 └── .github/workflows/ci.yml
@@ -207,21 +194,23 @@ The ANAC files are not "just read and go". The pipeline handles:
   kept with an empty state (LEFT join, coverage printed on every run). The city is the one the airport
   *serves* (SBSG serves Natal, though it sits in São Gonçalo do Amarante).
 - **Gold scope**: domestic passenger flights only (line type `N`); cargo flights are excluded.
-- **Delta Lake for Bronze and Silver, Parquet for Gold**: ANAC republishes months (late corrections), so
-  reloading one month must not rewrite the whole year. Bronze replaces only the months given (`replaceWhere`);
-  Silver uses `MERGE` on the flight key (airline, flight number, origin, destination, departure) and updates a
-  row only when its content changed (`record_hash`, a SHA-256 of the row), so an unchanged month causes no
-  writes. Rows that disappeared from a republished month are deleted (`whenNotMatchedBySourceDelete`, limited
-  to the months processed). Gold stays plain Parquet: it is rebuilt from Silver on every run, and BigQuery
-  loads `*.parquet` files directly; a Delta folder keeps old files until `VACUUM`, which `bq load` would count twice.
-  On Databricks, Gold is a managed Delta table instead: there is no `bq load` there, and the tables are
-  queried with SQL in the workspace.
-- **One code base, three platforms**: Databricks serverless runs Spark through Spark Connect, which has no
+- **Delta Lake, incremental by month**: ANAC republishes months (late corrections), so reloading one month
+  must not rewrite the whole year. Bronze replaces only the months given (`replaceWhere`); Silver uses `MERGE`
+  on the flight key (airline, flight number, origin, destination, departure) and updates a row only when its
+  content changed (`record_hash`, a SHA-256 of the row), so an unchanged month causes no writes. Rows that
+  disappeared from a republished month are deleted (`whenNotMatchedBySourceDelete`, limited to the months
+  processed). Gold is small and rebuilt in full on every run.
+- **Weekly refresh that reprocesses only what changed**: ANAC has no fixed publication day and re-uploads
+  past months without notice (in late 2026, January to October were all re-uploaded within two months). A
+  scheduled job checks every file of the last two years with HTTP HEAD requests, downloads only re-uploaded
+  ones, compares their SHA-256 and runs the pipeline only for the months whose content changed. If nothing
+  changed, a condition task stops the run (see [`docs/databricks.md`](docs/databricks.md)).
+- **Same code locally and on Databricks**: Databricks serverless runs Spark through Spark Connect, which has no
   RDD API, no access to the JVM, no `cache()` and a fixed timestamp type. The code uses none of them
   (`from_csv` instead of `spark.read.csv(rdd)`, the `binaryFile` source to list files, optional caching,
   an explicit cast to `TIMESTAMP_NTZ`), and a test runs the file readers over a local Spark Connect session.
 - **Wall-clock times, no time zone**: ANAC publishes local times. They are stored as `TIMESTAMP_NTZ`, so
-  they never shift when collected to Python or loaded into BigQuery, and are parsed with the session in
+  they never shift when collected to Python or exported, and are parsed with the session in
   UTC, which has no daylight-saving gaps (Brazil had DST until 2019).
 - **Idempotency**: running the same months again gives the same tables (`MERGE` reports 0 inserted, 0 updated,
   0 deleted).
@@ -278,9 +267,9 @@ numbers, with charts, are on the [project page](https://m-calsavara.github.io/br
 
 ## Next steps
 
-- [x] **Delta Lake** for Bronze and Silver (incremental `--months` with `MERGE`, time travel): `tables.py`
+- [x] **Delta Lake** for every layer (incremental `--months` with `MERGE`, time travel): `tables.py`
 - [x] Run on **Databricks** (serverless + Unity Catalog, Asset Bundle): `databricks.yml`, `docs/databricks.md`
-- [ ] Orchestrate with **Airflow** (or Cloud Composer) to run monthly
+- [x] Scheduled refresh with **Databricks Jobs** (weekly; sync → condition → pipeline): `jobs/sync_anac.py`
 - [x] Enrich with ANAC's aerodrome registry (city and state for each airport): `aerodromes.py`, `state_punctuality`
 
 ## Data source

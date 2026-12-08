@@ -21,7 +21,6 @@ def test_months_predicate_rejects_bad_input(months):
         ("workspace.brazil_flights.silver_flights", True),  # Unity Catalog: catalog.schema.table
         ("brazil_flights.silver_flights", True),  # schema.table
         ("data/silver/flights", False),
-        ("gs://bucket/silver/flights", False),
         ("/Volumes/workspace/brazil_flights/files/raw/vra", False),
         ("silver_flights", False),  # a bare name is ambiguous: never treated as a table
     ],

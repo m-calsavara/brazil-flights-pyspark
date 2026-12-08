@@ -1,10 +1,8 @@
-"""Entry point for cloud runs: Dataproc Serverless (GCP) and Databricks jobs.
+"""Entry point of the Databricks pipeline job (databricks.yml).
 
-- Dataproc receives this script plus the zipped `flights` package (--py-files) and forwards the
-  arguments that come after "--". See gcp/03_run_pipeline.sh.
-- Databricks runs it as a Python script task from the files the bundle uploads (databricks.yml).
-  The package is not pip-installed there: installing it would also install pyspark and delta-spark
-  over the runtime's own versions. Putting `src/` on the import path is enough.
+Databricks runs it as a Python script task from the files the bundle uploads. The package is not
+pip-installed there: installing it would also install pyspark and delta-spark over the platform's own
+versions. Putting `src/` on the import path is enough.
 """
 
 import sys

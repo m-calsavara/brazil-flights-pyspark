@@ -4,7 +4,6 @@ Examples:
     python -m flights.main                              # every layer, data in ./data (full refresh)
     python -m flights.main --months 2025-11,2025-12     # incremental: only those months change
     python -m flights.main --layer silver               # a single layer
-    python -m flights.main --base gs://my-bucket --cluster   # on GCP (Dataproc)
     python -m flights.main --base /Volumes/workspace/brazil_flights/files --tables workspace.brazil_flights
                                                         # on Databricks (see docs/databricks.md)
 """
@@ -25,13 +24,12 @@ LAYERS = ["bronze", "silver", "gold"]
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="ANAC scheduled flights (VRA) pipeline")
-    p.add_argument("--base", default="data", help="local folder, gs://bucket or /Volumes/... (default: data)")
+    p.add_argument("--base", default="data", help="local folder or /Volumes/... (default: data)")
     p.add_argument(
         "--tables",
         help="catalog.schema: write Unity Catalog tables there instead of folders under --base (Databricks)",
     )
     p.add_argument("--layer", choices=[*LAYERS, "all"], default="all")
-    p.add_argument("--cluster", action="store_true", help="don't force local Spark (use on Dataproc)")
     p.add_argument(
         "--months",
         type=lambda text: [m.strip() for m in text.split(",") if m.strip()],
@@ -46,7 +44,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     paths = Paths(args.base, args.tables)
-    spark = create_spark(local=not args.cluster)
+    spark = create_spark()
     layers = LAYERS if args.layer == "all" else [args.layer]
 
     start = time.time()

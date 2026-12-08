@@ -30,16 +30,16 @@ def test_full_pipeline(spark, paths):
     run_gold(spark, paths.silver, paths.silver_aerodromes, paths.gold)
 
     for table in GOLD_TABLES:
-        spark.read.parquet(paths.gold(table))  # every Gold table must exist
+        read_table(spark, paths.gold(table))  # every Gold table must exist
 
-    airlines = spark.read.parquet(paths.gold("airline_punctuality"))
+    airlines = read_table(spark, paths.gold("airline_punctuality"))
     assert airlines.filter("airline = 'CCC'").count() == 0  # cargo only, out of Gold scope
 
-    airports = spark.read.parquet(paths.gold("airport_punctuality"))
+    airports = read_table(spark, paths.gold("airport_punctuality"))
     gru = airports.filter("airport = 'SBGR'").first()
     assert (gru.city, gru.state) == ("São Fictício", "SP")  # enriched from the registry
 
-    states = {(r.ref_month, r.state): r for r in spark.read.parquet(paths.gold("state_punctuality")).collect()}
+    states = {(r.ref_month, r.state): r for r in read_table(spark, paths.gold("state_punctuality")).collect()}
     assert states[("2026-09", "SP")].scheduled_flights == 2  # AAA 1001 and 1002 leave from SBGR
     assert states[("2026-09", "DF")].scheduled_flights == 1  # BBB 2001 (its duplicate was removed)
 

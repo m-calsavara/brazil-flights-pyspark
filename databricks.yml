@@ -15,6 +15,9 @@ variables:
   schema:
     description: Schema for the pipeline tables and the raw-files volume
     default: brazil_flights
+  summary_year:
+    description: Year of the summary JSON behind the README results and the project page
+    default: "2025"
 
 targets:
   # No `mode: development` on purpose: it would prefix the schema with the user name, and the
@@ -55,9 +58,68 @@ resources:
               - ${var.catalog}.${var.schema}
               - --months
               - "{{job.parameters.months}}"
+
+        # Yearly summary for the README and the project page, from the tables just written. The JSON
+        # lands in the volume; `databricks fs cp` brings it into docs/data/ (docs/pages.md).
+        - task_key: summary
+          depends_on: [{ task_key: pipeline }]
+          environment_key: default
+          spark_python_task:
+            python_file: ./scripts/summarize_year.py
+            parameters:
+              - --year
+              - ${var.summary_year}
+              - --tables
+              - ${var.catalog}.${var.schema}
+              - --out
+              - /Volumes/${var.catalog}/${var.schema}/files/summary/summary_${var.summary_year}.json
       environments:
         # Serverless (the only compute in Free Edition). Environment 4 = Python 3.12 and Spark 4,
         # the same versions as the Docker image. No dependencies: Spark and Delta come with the platform.
+        - environment_key: default
+          spec:
+            environment_version: "4"
+
+    # Scheduled orchestration on top of the pipeline job: check ANAC for new or republished months and,
+    # only if something changed, run the pipeline incrementally for those months.
+    monthly_refresh:
+      name: brazil-flights-monthly-refresh
+      schedule:
+        # Weekly, not monthly: ANAC has no fixed publication day and republishes past months. A run with
+        # no changes costs a few seconds (HTTP HEAD requests only) and skips the pipeline.
+        quartz_cron_expression: "0 0 6 ? * MON" # Mondays 06:00
+        timezone_id: America/Sao_Paulo
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: sync
+          environment_key: default
+          spark_python_task:
+            python_file: ./jobs/sync_anac.py
+            parameters: ["--root", "/Volumes/${var.catalog}/${var.schema}/files"]
+
+        - task_key: has_changes
+          depends_on: [{ task_key: sync }]
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.sync.values.changed}}"
+            right: "true"
+
+        - task_key: run_pipeline
+          depends_on: [{ task_key: has_changes, outcome: "true" }]
+          run_job_task:
+            job_id: ${resources.jobs.pipeline.id}
+            job_parameters:
+              months: "{{tasks.sync.values.months}}"
+
+        # Only after the pipeline succeeded: until then, the same months are reported again by the next run
+        - task_key: commit
+          depends_on: [{ task_key: run_pipeline }]
+          environment_key: default
+          spark_python_task:
+            python_file: ./jobs/sync_anac.py
+            parameters: ["--root", "/Volumes/${var.catalog}/${var.schema}/files", "--commit"]
+      environments:
         - environment_key: default
           spec:
             environment_version: "4"

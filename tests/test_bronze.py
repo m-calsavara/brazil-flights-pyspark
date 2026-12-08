@@ -21,7 +21,7 @@ def test_normalize_name(raw, expected):
     "path, expected",
     [
         ("data/raw/vra/VRA_2026_09.csv", "2026-09"),
-        ("gs://bucket/raw/vra/VRA_2026_9.csv", "2026-09"),
+        ("/Volumes/workspace/brazil_flights/files/raw/vra/VRA_2026_9.csv", "2026-09"),
         ("VRA_20269.csv", "2026-09"),
         ("VRA_2025_12.csv", "2025-12"),
     ],

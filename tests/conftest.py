@@ -10,7 +10,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture(scope="session")
 def spark():
     """A single SparkSession for every test (creating one is slow)."""
-    session = create_spark("tests", local=True)
+    session = create_spark("tests")
     yield session
     session.stop()
 

@@ -48,7 +48,7 @@ def by_airline(scope: DataFrame) -> list[dict]:
     return rows(
         metrics.filter(F.col("scheduled_flights") >= MIN_AIRLINE_FLIGHTS)
         .join(names(scope, "airline", "airline_name"), "airline", "left")
-        .orderBy("pct_delayed")
+        .orderBy("pct_delayed", "airline")  # the code breaks ties: same order on every run
     )
 
 
@@ -87,7 +87,7 @@ def by_airport(scope: DataFrame) -> list[dict]:
         scope.groupBy(F.col("origin").alias("airport"), *info)
         .agg(*punctuality_metrics())
         .filter(F.col("scheduled_flights") >= MIN_AIRPORT_FLIGHTS)
-        .orderBy(F.desc("pct_delayed"))
+        .orderBy(F.desc("pct_delayed"), "airport")
     )
 
 
@@ -98,7 +98,7 @@ def by_state(scope: DataFrame) -> list[dict]:
         scope.filter(F.col("origin_state").isNotNull())
         .groupBy(F.col("origin_state").alias("state"))
         .agg(*punctuality_metrics())
-        .orderBy(F.desc("pct_delayed"))
+        .orderBy(F.desc("pct_delayed"), "state")  # e.g. AM and AP tie at 13.92% in 2025
     )
 
 
@@ -115,8 +115,8 @@ def routes(scope: DataFrame) -> dict:
     metrics = scope.groupBy("route", "origin", "destination", *places).agg(*punctuality_metrics())
     eligible = metrics.filter(F.col("completed_flights") >= MIN_ROUTE_FLIGHTS_YEAR)
     return {
-        "worst": rows(eligible.orderBy(F.desc("pct_delayed"), F.desc("completed_flights")).limit(TOP_ROUTES)),
-        "best": rows(eligible.orderBy("pct_delayed", F.desc("completed_flights")).limit(TOP_ROUTES)),
+        "worst": rows(eligible.orderBy(F.desc("pct_delayed"), F.desc("completed_flights"), "route").limit(TOP_ROUTES)),
+        "best": rows(eligible.orderBy("pct_delayed", F.desc("completed_flights"), "route").limit(TOP_ROUTES)),
     }
 
 

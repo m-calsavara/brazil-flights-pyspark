@@ -58,7 +58,7 @@ def to_timestamp(column: str) -> Column:
     """Convert a string to a wall-clock timestamp (TIMESTAMP_NTZ) by trying each known format.
 
     ANAC publishes local times with no time zone. TIMESTAMP_NTZ keeps them exactly as written: no
-    shift when collected to Python or loaded into BigQuery (becomes DATETIME). The explicit cast does
+    shift when collected to Python or exported (it is a plain date and time). The explicit cast does
     not depend on spark.sql.timestampType, which Databricks serverless does not let us change; it is
     exact because the session runs in UTC (see spark.SESSION_SETTINGS)."""
     no_fraction = F.regexp_replace(F.col(column), r"\.\d+$", "")

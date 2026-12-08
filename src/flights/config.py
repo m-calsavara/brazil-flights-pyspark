@@ -1,7 +1,7 @@
 """Pipeline path configuration.
 
-The same code runs locally (base = "data"), on GCP (base = "gs://my-bucket") or on Databricks
-(base = "/Volumes/catalog/schema/volume"). Only the base path changes: the folder layout is the same.
+The same code runs locally (base = "data") or on Databricks (base = "/Volumes/catalog/schema/volume").
+Only the base path changes: the folder layout is the same.
 
 On Databricks the tables are not folders but Unity Catalog tables: pass `tables="catalog.schema"`
 and every layer after the raw files becomes a table name (e.g. workspace.brazil_flights.silver_flights).

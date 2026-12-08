@@ -24,7 +24,7 @@ Read in this order and try to answer the questions:
 
 | File | Questions to answer |
 |---|---|
-| `config.py` | Why is the base path configurable? What changes between local and GCP? |
+| `config.py` | Why is the base path configurable? What changes between local folders and Unity Catalog tables? |
 | `bronze.py` | Why read as text first? Why does the month come from the file name? What does `unionByName(allowMissingColumns=True)` do? |
 | `columns.py` + `silver.select_columns` | Why `coalesce` across name variants? (Hint: run `test_canonical_columns_across_formats` and see.) |
 | `silver.py` | Why `try_to_timestamp` instead of `to_timestamp`? (Hint: Spark 4 ANSI mode.) Why drop invalid rows **before** computing delays? |
@@ -45,9 +45,11 @@ A project where you only ran someone else's code won't convince anyone. Ideas, f
    Done: `src/flights/aerodromes.py` and the `state_punctuality` Gold table.
 4. ~~**Delta Lake** instead of Parquet.~~
    Done: `src/flights/tables.py`, `MERGE` in `silver.py`, incremental `--months`.
-   Questions to answer: why `MERGE` in Silver but `replaceWhere` in Bronze? Why does Gold stay Parquet?
+   Questions to answer: why `MERGE` in Silver but `replaceWhere` in Bronze? Why is Gold rebuilt in full?
    What does `record_hash` save? What does `versionAsOf` show after a reload?
-5. **Airflow** (or Cloud Composer) to run the monthly load.
+5. ~~**Scheduled refresh**~~ Done with Databricks Jobs (`databricks.yml`, `jobs/sync_anac.py`).
+   Questions to answer: why weekly if ANAC publishes monthly? Why compare SHA-256 after the HEAD request?
+   Why is the manifest committed only after the pipeline succeeds?
 
 For each change: write the test first (or alongside), then run `make test` and `make lint`.
 
@@ -57,7 +59,7 @@ For each change: write the test first (or alongside), then run `make test` and `
 2. Replace `YOUR-USERNAME` in the README badge with your username.
 3. Check that CI is green in the *Actions* tab.
 4. Run with 12 months of data and **fill in the Results section** of the README with real findings.
-5. (Optional) Run on GCP and add a screenshot of the Dataproc job and a BigQuery query.
+5. (Optional) Add a screenshot of the Databricks job run (sync → has_changes → run_pipeline) and a SQL query.
 6. Pin the repository on your profile and post 2–3 findings on LinkedIn.
 
 ### Commit tip
@@ -71,6 +73,6 @@ test: Silver tests with fictional data
 feat: data quality checks
 feat: Gold punctuality tables
 ci: GitHub Actions with lint and tests
-feat: Dataproc Serverless and BigQuery deployment
+feat: Databricks bundle with a weekly refresh job
 docs: README with architecture and results
 ```

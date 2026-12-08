@@ -3,16 +3,11 @@
 Bronze, Silver and the aerodrome registry are Delta tables: every write is an ACID transaction,
 recorded in the table's history (DESCRIBE HISTORY) and readable later with time travel.
 
-A table location is either a PATH or a TABLE NAME:
-  - path ("data/silver/flights", "gs://bucket/silver/flights"): local runs and Dataproc;
-  - name ("workspace.brazil_flights.silver_flights"): Databricks with Unity Catalog, where tables are
-    governed objects in a catalog. Unity Catalog does not accept Delta tables written to a file path
+Every layer (Bronze, Silver, aerodromes, Gold) is Delta. A table location is either:
+  - a PATH ("data/silver/flights"): local runs and tests;
+  - a TABLE NAME ("workspace.brazil_flights.silver_flights"): Databricks with Unity Catalog, where tables
+    are governed objects in a catalog. Unity Catalog does not accept Delta tables written to a file path
     in a volume (volumes are for files), so there the pipeline uses managed tables.
-
-Gold: on a path it is plain Parquet, because it is small, rebuilt in full every run and exported to
-BigQuery with `bq load *.parquet`. A Delta overwrite leaves the previous files in the folder (until
-VACUUM), so loading `*.parquet` from a Delta folder would count old and new rows together. As a table
-name (Databricks) it is a managed Delta table, queried with SQL in the workspace.
 
 Two ways to write (like dbt's full refresh vs incremental):
   - months=None  -> full refresh: the whole table is replaced;
@@ -78,20 +73,6 @@ def write_table(
         writer.saveAsTable(location)
     else:
         writer.save(location)
-
-
-def write_gold(df: DataFrame, location: str) -> None:
-    """Gold tables are small: a single file is easier to load into BigQuery or open with pandas.
-    Parquet on a path (see the module docstring), a managed Delta table on a table name."""
-    df = df.coalesce(1)
-    if is_table_name(location):
-        df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(location)
-    else:
-        df.write.mode("overwrite").parquet(location)
-
-
-def read_gold(spark: SparkSession, location: str) -> DataFrame:
-    return spark.read.table(location) if is_table_name(location) else spark.read.parquet(location)
 
 
 def last_operation(spark: SparkSession, location: str) -> dict:

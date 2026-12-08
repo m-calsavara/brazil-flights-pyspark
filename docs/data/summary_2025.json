@@ -1,6 +1,6 @@
 {
   "year": 2025,
-  "generated_at": "2026-12-08 13:58 UTC",
+  "generated_at": "2026-12-08 14:41 UTC",
   "definitions": {
     "scope": "domestic passenger flights (line type N) with a scheduled time",
     "delayed": "departure more than 15 min after schedule, out of completed flights",
@@ -574,17 +574,6 @@
       "median_delay_min": -4.0
     },
     {
-      "state": "AP",
-      "scheduled_flights": 2137,
-      "completed_flights": 2107,
-      "cancelled_flights": 30,
-      "delay_outliers": 2,
-      "pct_cancelled": 1.4,
-      "pct_delayed": 13.92,
-      "avg_delay_min": 3.7,
-      "median_delay_min": -5.0
-    },
-    {
       "state": "AM",
       "scheduled_flights": 14303,
       "completed_flights": 13809,
@@ -594,6 +583,17 @@
       "pct_delayed": 13.92,
       "avg_delay_min": 4.0,
       "median_delay_min": -4.0
+    },
+    {
+      "state": "AP",
+      "scheduled_flights": 2137,
+      "completed_flights": 2107,
+      "cancelled_flights": 30,
+      "delay_outliers": 2,
+      "pct_cancelled": 1.4,
+      "pct_delayed": 13.92,
+      "avg_delay_min": 3.7,
+      "median_delay_min": -5.0
     },
     {
       "state": "MA",

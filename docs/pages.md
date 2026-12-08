@@ -4,20 +4,26 @@
 libraries. It reads every number from `docs/data/summary_2025.json`, so the page holds no hand-typed figures.
 
 ```
-Silver (data/silver) --summarize_year.py--> docs/data/summary_2025.json --fetch--> docs/index.html
+Silver table --summarize_year.py--> summary_2025.json --fetch--> docs/index.html
 ```
 
 ## Regenerate the numbers
 
-After running the pipeline:
+**From Databricks (normal path).** The pipeline job writes the summary after every run (task `summary`
+in `databricks.yml`), including the runs started by the weekly refresh. Copy it into the repository and
+commit it:
+
+```bash
+databricks fs cp --overwrite dbfs:/Volumes/workspace/brazil_flights/files/summary/summary_2025.json docs/data/
+```
+
+The summary year is the bundle variable `summary_year` (default 2025).
+
+**Locally**, after running the pipeline on your machine:
 
 ```bash
 python scripts/summarize_year.py --year 2025
-```
-
-With Docker, mount the data and docs folders:
-
-```bash
+# with Docker, mount the data and docs folders:
 docker run --rm -v "$PWD/data:/app/data" -v "$PWD/docs:/app/docs" brazil-flights-pyspark \
   python scripts/summarize_year.py --year 2025
 ```
@@ -37,7 +43,7 @@ python -m http.server --directory docs
 
 ## Publish
 
-Once, on GitHub: **Settings â†’ Pages â†’ Build and deployment â†’ Deploy from a branch**, branch `main`,
+Once, on GitHub: **Settings → Pages → Build and deployment → Deploy from a branch**, branch `main`,
 folder `/docs`. After a minute the page is live at `https://<user>.github.io/brazil-flights-pyspark/`.
 Every push to `main` that changes `docs/` updates it.
 

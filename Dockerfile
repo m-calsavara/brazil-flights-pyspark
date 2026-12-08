@@ -1,4 +1,5 @@
-# Reproducible environment: Python 3.12 + Java 17 (same versions as Dataproc Serverless 3.0)
+# Reproducible environment for local runs and tests: Python 3.12 + Java 17 + Spark 4
+# (Spark 4 and Python 3.12 are also what Databricks serverless environment 4 runs)
 FROM python:3.12-slim-bookworm
 
 RUN apt-get update \
