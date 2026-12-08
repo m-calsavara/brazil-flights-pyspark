@@ -1,4 +1,4 @@
-"""Bronze layer: read the ANAC CSV files and store them as Parquet without changing values.
+"""Bronze layer: read the ANAC CSV files and store them as a Delta table without changing values.
 
 Things to watch out for in the ANAC files:
   - the 1st line is "Atualizado em: ..." (last updated); the real header is on the 2nd line;
@@ -8,9 +8,11 @@ Things to watch out for in the ANAC files:
     flight date, because flights around midnight at month end show up in the previous file.
 """
 
+import csv
 import re
 from functools import reduce
 
+from pyspark.errors import AnalysisException
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -30,19 +32,41 @@ def ref_month_from_file(path: str) -> str:
 
 
 def list_csv_files(spark: SparkSession, folder: str) -> list[str]:
-    """List the .csv files in a folder. Works on local disk and on Google Cloud Storage
-    because it uses Spark's own file system layer (Hadoop FileSystem)."""
-    jvm = spark.sparkContext._jvm
-    conf = spark.sparkContext._jsc.hadoopConfiguration()
-    path = jvm.org.apache.hadoop.fs.Path(folder)
-    fs = path.getFileSystem(conf)
-    if not fs.exists(path):
-        return []
-    return sorted(
-        status.getPath().toString()
-        for status in fs.listStatus(path)
-        if status.getPath().getName().lower().endswith(".csv")
-    )
+    """List the .csv files in a folder (local disk, Cloud Storage or a Databricks volume).
+
+    Uses the binaryFile source and keeps only its `path` column: Spark then skips reading the file
+    contents. Pure DataFrame API, so it also works over Spark Connect (Databricks serverless), which
+    has no access to the JVM or the Hadoop FileSystem classes."""
+    try:
+        rows = (
+            spark.read.format("binaryFile")
+            .option("pathGlobFilter", "*.[cC][sS][vV]")
+            .load(folder)
+            .select("path")
+            .collect()
+        )
+    except AnalysisException as error:
+        if "PATH_NOT_FOUND" in str(error):
+            return []
+        raise
+    return sorted(row.path for row in rows)
+
+
+def parse_csv_lines(lines: DataFrame, sep: str = ";") -> DataFrame:
+    """Turn a DataFrame of text lines (column `value`, header first) into one string column per field.
+
+    The header is read on the driver (one line) and the other lines are parsed with `from_csv`, the
+    same CSV parser as spark.read.csv (quotes, escapes), but as a DataFrame function. The usual trick,
+    spark.read.csv(lines.rdd...), needs the RDD API, which Databricks serverless (Spark Connect) lacks."""
+    first = lines.first()
+    if first is None:
+        raise ValueError("Empty CSV: no header line")
+    header = first.value
+    names = next(csv.reader([header], delimiter=sep))
+    names = [name or f"_c{i}" for i, name in enumerate(names)]
+    ddl = ", ".join(f"_c{i} STRING" for i in range(len(names)))
+    parsed = lines.filter(F.col("value") != header).select(F.from_csv("value", ddl, {"sep": sep}).alias("row"))
+    return parsed.select(*(F.col(f"row._c{i}").alias(name) for i, name in enumerate(names)))
 
 
 def read_vra_file(spark: SparkSession, path: str) -> DataFrame:
@@ -53,12 +77,8 @@ def read_vra_file(spark: SparkSession, path: str) -> DataFrame:
         .filter(~F.lower(F.col("value")).startswith("atualizado"))
         .filter(F.length(F.trim("value")) > 0)
     )
-    df = spark.read.csv(
-        lines.rdd.map(lambda row: row.value),
-        sep=";",
-        header=True,
-        inferSchema=False,  # everything stays a string in Bronze; typing is Silver's job
-    )
+    # every column stays a string in Bronze; typing is Silver's job
+    df = parse_csv_lines(lines)
     return (
         normalize_columns(df)
         .withColumn("ref_month", F.lit(ref_month_from_file(path)))

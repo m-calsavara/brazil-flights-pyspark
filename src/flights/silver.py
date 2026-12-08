@@ -4,13 +4,12 @@ Each step is a small function that takes and returns a DataFrame.
 That keeps the code easy to read and, above all, easy to test (see tests/).
 """
 
-from delta.tables import DeltaTable
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
 from flights.columns import CANONICAL_COLUMNS, find_columns
 from flights.config import DELAY_THRESHOLD_MIN, MAX_EARLY_DEPARTURE_MIN, MAX_LATE_DEPARTURE_MIN
-from flights.tables import is_table, last_operation, months_predicate, read_table, write_table
+from flights.tables import delta_table, is_table, last_operation, months_predicate, read_table, write_table
 
 NULL_MARKERS = ["", "null", "NULL", "N/A", "n/a", "NA"]
 
@@ -56,10 +55,15 @@ def clean_strings(df: DataFrame) -> DataFrame:
 
 
 def to_timestamp(column: str) -> Column:
-    """Convert a string to timestamp by trying each known format."""
+    """Convert a string to a wall-clock timestamp (TIMESTAMP_NTZ) by trying each known format.
+
+    ANAC publishes local times with no time zone. TIMESTAMP_NTZ keeps them exactly as written: no
+    shift when collected to Python or loaded into BigQuery (becomes DATETIME). The explicit cast does
+    not depend on spark.sql.timestampType, which Databricks serverless does not let us change; it is
+    exact because the session runs in UTC (see spark.SESSION_SETTINGS)."""
     no_fraction = F.regexp_replace(F.col(column), r"\.\d+$", "")
     attempts = [F.try_to_timestamp(no_fraction, F.lit(fmt)) for fmt in TIMESTAMP_FORMATS]
-    return F.coalesce(*attempts)
+    return F.coalesce(*attempts).cast("timestamp_ntz")
 
 
 def cast_timestamps(df: DataFrame) -> DataFrame:
@@ -201,7 +205,7 @@ def merge_into_silver(spark: SparkSession, silver: DataFrame, target: str, month
     """Upsert the given months: insert new flights, update changed ones, delete flights that
     disappeared from those months in the source (only inside those months: the rest is untouched)."""
     (
-        DeltaTable.forPath(spark, target)
+        delta_table(spark, target)
         .alias("t")
         .merge(silver.alias("s"), merge_condition(months))
         .whenMatchedUpdateAll(condition="t.record_hash <> s.record_hash")

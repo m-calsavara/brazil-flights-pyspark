@@ -7,7 +7,7 @@ from flights.quality import DataQualityError, check_quality
 
 SCHEMA = (
     "ref_month string, airline string, line_type string, origin string, destination string, route string, "
-    "scheduled_departure timestamp, actual_departure timestamp, status string, "
+    "scheduled_departure timestamp_ntz, actual_departure timestamp_ntz, status string, "
     "completed boolean, cancelled boolean, delayed boolean, departure_delay_min double, "
     "di_code string, has_schedule boolean, anac_departure_status string, delay_outlier boolean"
 )

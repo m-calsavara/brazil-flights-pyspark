@@ -17,7 +17,7 @@ Things to watch out for in this file (different from the VRA files):
 from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from flights.bronze import list_csv_files
+from flights.bronze import list_csv_files, parse_csv_lines
 from flights.columns import normalize_columns
 from flights.tables import read_table, write_table
 
@@ -34,11 +34,11 @@ def read_registry(spark: SparkSession, folder: str) -> DataFrame:
         .option("pathGlobFilter", "*.csv")
         .load(folder)
         .select(F.posexplode(F.split(F.decode("content", ENCODING), r"\r?\n")).alias("position", "value"))
-        .orderBy("position")  # the header must stay the first line
         .filter(~F.lower(F.col("value")).startswith("atualizado") & (F.length(F.trim("value")) > 0))
+        .orderBy("position")  # the header must come first (parse_csv_lines takes the first line)
+        .select("value")
     )
-    df = spark.read.csv(lines.rdd.map(lambda row: row.value), sep=";", header=True, inferSchema=False)
-    return normalize_columns(df)
+    return normalize_columns(parse_csv_lines(lines))
 
 
 def clean(column: str) -> Column:

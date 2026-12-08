@@ -14,6 +14,7 @@ from pyspark.sql import functions as F
 
 from flights.config import DELAY_THRESHOLD_MIN
 from flights.gold import add_airport_info, anac_delay_category, filter_scope, punctuality_metrics, reliable
+from flights.spark import cached
 
 MIN_AIRLINE_FLIGHTS = 10_000  # airlines with fewer scheduled flights in the year are left out
 MIN_AIRPORT_FLIGHTS = 20_000  # scheduled departures in the year
@@ -133,9 +134,8 @@ def anac_agreement(silver: DataFrame) -> dict:
 def summarize_year(silver: DataFrame, aerodromes: DataFrame, year: int) -> dict:
     """Every yearly figure in one dict. `silver` is the full Silver table; only `year` is kept.
     `aerodromes` is the Silver aerodrome registry (names, cities, states)."""
-    silver_year = add_airport_info(silver.filter(F.col("ref_month").startswith(f"{year}-")), aerodromes).cache()
-    scope = filter_scope(silver_year).cache()
-    try:
+    year_rows = silver.filter(F.col("ref_month").startswith(f"{year}-"))
+    with cached(add_airport_info(year_rows, aerodromes)) as silver_year, cached(filter_scope(silver_year)) as scope:
         return {
             "year": year,
             "generated_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
@@ -156,6 +156,3 @@ def summarize_year(silver: DataFrame, aerodromes: DataFrame, year: int) -> dict:
             "routes": routes(scope),
             "anac_agreement": anac_agreement(silver_year),
         }
-    finally:
-        scope.unpersist()
-        silver_year.unpersist()

@@ -1,6 +1,6 @@
 {
   "year": 2025,
-  "generated_at": "2026-12-07 18:50 UTC",
+  "generated_at": "2026-12-08 13:58 UTC",
   "definitions": {
     "scope": "domestic passenger flights (line type N) with a scheduled time",
     "delayed": "departure more than 15 min after schedule, out of completed flights",
@@ -9,8 +9,8 @@
   "silver_rows": 1006046,
   "overall": {
     "scheduled_flights": 789693,
-    "completed_flights": 775687,
-    "cancelled_flights": 14006,
+    "completed_flights": 775689,
+    "cancelled_flights": 14004,
     "delay_outliers": 380,
     "pct_cancelled": 1.77,
     "pct_delayed": 14.9,
@@ -34,8 +34,8 @@
     {
       "airline": "AZU",
       "scheduled_flights": 283156,
-      "completed_flights": 279115,
-      "cancelled_flights": 4041,
+      "completed_flights": 279117,
+      "cancelled_flights": 4039,
       "delay_outliers": 362,
       "pct_cancelled": 1.43,
       "pct_delayed": 13.8,
@@ -138,8 +138,8 @@
     {
       "ref_month": "2025-07",
       "scheduled_flights": 68474,
-      "completed_flights": 67276,
-      "cancelled_flights": 1198,
+      "completed_flights": 67278,
+      "cancelled_flights": 1196,
       "delay_outliers": 1,
       "pct_cancelled": 1.75,
       "pct_delayed": 13.67,
@@ -220,8 +220,8 @@
     },
     {
       "scheduled_hour": 3,
-      "completed_flights": 15943,
-      "pct_delayed": 8.33
+      "completed_flights": 15945,
+      "pct_delayed": 8.34
     },
     {
       "scheduled_hour": 4,
@@ -357,7 +357,7 @@
     },
     {
       "weekday": 7,
-      "completed_flights": 97336,
+      "completed_flights": 97338,
       "pct_delayed": 12.02
     }
   ],
@@ -396,10 +396,10 @@
       "city": "Confins",
       "state": "MG",
       "scheduled_flights": 55949,
-      "completed_flights": 55066,
-      "cancelled_flights": 883,
+      "completed_flights": 55068,
+      "cancelled_flights": 881,
       "delay_outliers": 0,
-      "pct_cancelled": 1.58,
+      "pct_cancelled": 1.57,
       "pct_delayed": 15.7,
       "avg_delay_min": 5.6,
       "median_delay_min": -2.0
@@ -543,8 +543,8 @@
     {
       "state": "MG",
       "scheduled_flights": 68730,
-      "completed_flights": 67541,
-      "cancelled_flights": 1189,
+      "completed_flights": 67543,
+      "cancelled_flights": 1187,
       "delay_outliers": 0,
       "pct_cancelled": 1.73,
       "pct_delayed": 15.64,
@@ -1100,8 +1100,8 @@
     ]
   },
   "anac_agreement": {
-    "flights": 949919,
-    "matching_flights": 949587,
+    "flights": 949924,
+    "matching_flights": 949592,
     "pct_agreement": 99.97
   }
 }

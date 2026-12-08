@@ -4,9 +4,9 @@ A data pipeline that processes **every scheduled flight in Brazil** from ANAC's 
 (the VRA dataset, *Voo Regular Ativo*) to answer one question: **which airlines, airports, routes
 and times of day have the most delays and cancellations?**
 
-The project follows the **medallion architecture** (Bronze → Silver → Gold) and runs **locally with
-Docker** or **in the cloud on Google Cloud** (Dataproc Serverless + Cloud Storage + BigQuery) with
-the same code.
+The project follows the **medallion architecture** (Bronze → Silver → Gold) and runs with the same code
+**locally with Docker**, on **Databricks** (serverless, Unity Catalog, deployed as an Asset Bundle) or on
+**Google Cloud** (Dataproc Serverless + Cloud Storage + BigQuery).
 
 ![CI](https://github.com/m-calsavara/brazil-flights-pyspark/actions/workflows/ci.yml/badge.svg)
 
@@ -39,7 +39,7 @@ flowchart LR
     E -->|bq load| F[BigQuery]
     D -->|summarize_year.py| G[Project page<br/>GitHub Pages]
 
-    subgraph "Local (Docker) or GCP (Dataproc Serverless + GCS)"
+    subgraph "Local (Docker), Databricks (serverless + Unity Catalog) or GCP (Dataproc + GCS)"
         B
         C
         D
@@ -59,9 +59,10 @@ flowchart LR
 
 - **PySpark 4.0** (DataFrame API, window functions, partitioning)
 - **Delta Lake 4.0** for Bronze and Silver (ACID writes, `MERGE`, time travel); plain **Parquet** for Gold
-- **pytest** for unit and end-to-end tests (67 tests)
+- **pytest** for unit and end-to-end tests (76 tests, including a Spark Connect compatibility check)
 - **Docker** for a reproducible environment
 - **GitHub Actions** for CI (lint + tests on every push)
+- **Databricks**: serverless jobs, Unity Catalog tables and volumes, Asset Bundles (infrastructure as code)
 - **Google Cloud**: Cloud Storage, Dataproc Serverless and BigQuery
 
 ## How to run
@@ -113,7 +114,22 @@ DeltaTable.forPath(spark, "data/silver/flights").history().select("version", "op
 spark.read.format("delta").option("versionAsOf", 0).load("data/silver/flights")   # the table before the MERGE
 ```
 
-### Option 3: Google Cloud
+### Option 3: Databricks (Free Edition, no credit card)
+
+Step-by-step guide in [`docs/databricks.md`](docs/databricks.md). The job, the schema and the volume are
+defined in [`databricks.yml`](databricks.yml). Here the layers are Unity Catalog tables
+(`workspace.brazil_flights.silver_flights`...) instead of folders. In short:
+
+```bash
+databricks auth login --host https://<your-workspace>.cloud.databricks.com
+databricks bundle deploy                                   # schema, volume, job, code
+databricks fs cp -r data/raw/vra dbfs:/Volumes/workspace/brazil_flights/files/raw/vra   # + raw/aerodromes
+databricks bundle run pipeline                             # or: --params months=2025-12
+```
+
+Verified with the full 2025 data: same row counts and same Gold values as the local run.
+
+### Option 4: Google Cloud
 
 Step-by-step guide in [`docs/gcp.md`](docs/gcp.md). In short:
 
@@ -133,9 +149,9 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 
 ```
 ├── src/flights/
-│   ├── config.py       # paths (local or gs://) and parameters
-│   ├── spark.py        # SparkSession factory (Delta Lake enabled)
-│   ├── tables.py       # Delta read/write helpers (full refresh or month replace)
+│   ├── config.py       # paths (local, gs://, Databricks volume or catalog tables) and parameters
+│   ├── spark.py        # SparkSession factory (Delta Lake enabled), platform helpers
+│   ├── tables.py       # Delta read/write helpers (paths or catalog tables; full refresh or month replace)
 │   ├── columns.py      # column name standardization
 │   ├── bronze.py       # CSV ingestion
 │   ├── silver.py       # cleaning and transformation
@@ -144,11 +160,13 @@ bash gcp/05_cleanup.sh        # delete everything when you're done
 │   ├── gold.py         # analytical tables
 │   ├── summary.py      # yearly summary (README results and project page)
 │   └── main.py         # entry point (CLI)
-├── jobs/run_pipeline.py     # Dataproc entry point
+├── jobs/run_pipeline.py     # entry point for Dataproc and Databricks jobs
+├── databricks.yml           # Databricks Asset Bundle: schema, volume and job
 ├── scripts/download_data.py # ANAC data download
 ├── scripts/load_bigquery.py # local Gold tables -> BigQuery (sandbox-friendly)
 ├── scripts/summarize_year.py # yearly summary -> docs/data/summary_<year>.json
 ├── docs/index.html          # project page with the charts (GitHub Pages)
+├── docs/databricks.md       # Databricks guide (what changed for serverless)
 ├── gcp/                     # Google Cloud deployment scripts
 ├── tests/                   # tests + fictional test data
 ├── Dockerfile, Makefile, pyproject.toml
@@ -196,6 +214,15 @@ The ANAC files are not "just read and go". The pipeline handles:
   writes. Rows that disappeared from a republished month are deleted (`whenNotMatchedBySourceDelete`, limited
   to the months processed). Gold stays plain Parquet: it is rebuilt from Silver on every run, and BigQuery
   loads `*.parquet` files directly; a Delta folder keeps old files until `VACUUM`, which `bq load` would count twice.
+  On Databricks, Gold is a managed Delta table instead: there is no `bq load` there, and the tables are
+  queried with SQL in the workspace.
+- **One code base, three platforms**: Databricks serverless runs Spark through Spark Connect, which has no
+  RDD API, no access to the JVM, no `cache()` and a fixed timestamp type. The code uses none of them
+  (`from_csv` instead of `spark.read.csv(rdd)`, the `binaryFile` source to list files, optional caching,
+  an explicit cast to `TIMESTAMP_NTZ`), and a test runs the file readers over a local Spark Connect session.
+- **Wall-clock times, no time zone**: ANAC publishes local times. They are stored as `TIMESTAMP_NTZ`, so
+  they never shift when collected to Python or loaded into BigQuery, and are parsed with the session in
+  UTC, which has no daylight-saving gaps (Brazil had DST until 2019).
 - **Idempotency**: running the same months again gives the same tables (`MERGE` reports 0 inserted, 0 updated,
   0 deleted).
 - **One flight in two monthly files**: a flight leaving just after midnight on the 1st can appear in both
@@ -214,7 +241,7 @@ The ANAC files are not "just read and go". The pipeline handles:
 - **Undocumented codes**: ANAC describes `Código DI` and `Código Tipo Linha` only as identifiers, without a
   list of values. Interpretations in this project (line type `N` = domestic passenger, DI `0` = regular
   flight) come from the data and common usage, not from an official dictionary.
-- **Some implausible dates**: 0.11% of flights in 2025 (1,068) have a departure that cannot be right as
+- **Some implausible dates**: 0.11% of flights in 2025 (1,082) have a departure that cannot be right as
   published. Most are date typos: departures "3 to 24 h early" cluster at exactly one day early (the actual
   date is off by one), and one flight shows up "31 days late" after leaving 5 min early in the wrong month.
   Others, a day or more late, may be real. Silver keeps the published values and flags them
@@ -243,7 +270,7 @@ of which **789,693 scheduled domestic passenger flights** are in scope. "Delayed
 - **By state, São Paulo leads (19.2% of departures late)**, pulled up by Guarulhos; Tocantins has the lowest
   rate (6.5%). Rondônia is as high as São Paulo (19.4%) but on only 2,576 flights in the year.
 - **The pipeline agrees with the source**: rebuilding ANAC's own delay category from our calculation
-  matches in **99.97%** of 949,919 completed flights, all line types (`anac_crosscheck` table).
+  matches in **99.97%** of 949,924 completed flights, all line types (`anac_crosscheck` table).
 
 *Every figure above comes from `scripts/summarize_year.py`, which aggregates Silver with the same rules as
 the Gold tables (scope, exclusion of implausible delays); the Gold tables themselves are monthly. The same
@@ -252,6 +279,7 @@ numbers, with charts, are on the [project page](https://m-calsavara.github.io/br
 ## Next steps
 
 - [x] **Delta Lake** for Bronze and Silver (incremental `--months` with `MERGE`, time travel): `tables.py`
+- [x] Run on **Databricks** (serverless + Unity Catalog, Asset Bundle): `databricks.yml`, `docs/databricks.md`
 - [ ] Orchestrate with **Airflow** (or Cloud Composer) to run monthly
 - [x] Enrich with ANAC's aerodrome registry (city and state for each airport): `aerodromes.py`, `state_punctuality`
 

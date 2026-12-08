@@ -5,6 +5,8 @@ Examples:
     python -m flights.main --months 2025-11,2025-12     # incremental: only those months change
     python -m flights.main --layer silver               # a single layer
     python -m flights.main --base gs://my-bucket --cluster   # on GCP (Dataproc)
+    python -m flights.main --base /Volumes/workspace/brazil_flights/files --tables workspace.brazil_flights
+                                                        # on Databricks (see docs/databricks.md)
 """
 
 import argparse
@@ -16,14 +18,18 @@ from flights.config import Paths
 from flights.gold import run_gold
 from flights.quality import check_quality
 from flights.silver import run_silver
-from flights.spark import create_spark
+from flights.spark import create_spark, on_databricks
 
 LAYERS = ["bronze", "silver", "gold"]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="ANAC scheduled flights (VRA) pipeline")
-    p.add_argument("--base", default="data", help="local base folder or gs://bucket (default: data)")
+    p.add_argument("--base", default="data", help="local folder, gs://bucket or /Volumes/... (default: data)")
+    p.add_argument(
+        "--tables",
+        help="catalog.schema: write Unity Catalog tables there instead of folders under --base (Databricks)",
+    )
     p.add_argument("--layer", choices=[*LAYERS, "all"], default="all")
     p.add_argument("--cluster", action="store_true", help="don't force local Spark (use on Dataproc)")
     p.add_argument(
@@ -31,12 +37,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=lambda text: [m.strip() for m in text.split(",") if m.strip()],
         help="incremental run for these months only, e.g. 2025-11,2025-12 (default: full refresh)",
     )
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    # an empty value (e.g. a blank job parameter) means "no months": full refresh
+    args.months = args.months or None
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
-    paths = Paths(args.base)
+    paths = Paths(args.base, args.tables)
     spark = create_spark(local=not args.cluster)
     layers = LAYERS if args.layer == "all" else [args.layer]
 
@@ -50,7 +59,8 @@ def main(argv: list[str] | None = None) -> None:
     if "gold" in layers:
         run_gold(spark, paths.silver, paths.silver_aerodromes, paths.gold)
     print(f"Pipeline finished in {time.time() - start:.0f}s")
-    spark.stop()
+    if not on_databricks():  # on Databricks the platform owns the session
+        spark.stop()
 
 
 if __name__ == "__main__":

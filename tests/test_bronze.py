@@ -1,6 +1,6 @@
 import pytest
 
-from flights.bronze import list_csv_files, read_vra_file, ref_month_from_file
+from flights.bronze import list_csv_files, parse_csv_lines, read_vra_file, ref_month_from_file
 from flights.columns import normalize_name
 
 
@@ -50,3 +50,11 @@ def test_list_csv_files(spark, fixtures):
 
 def test_list_csv_files_missing_folder(spark, tmp_path):
     assert list_csv_files(spark, str(tmp_path / "does_not_exist")) == []
+
+
+def test_parse_csv_lines_handles_quotes_and_blank_headers(spark):
+    lines = spark.createDataFrame([("a;;c",), ('1;"x;y";3',), ("4;5",)], "value string")
+    rows = parse_csv_lines(lines).collect()
+    assert parse_csv_lines(lines).columns == ["a", "_c1", "c"]  # blank header gets a positional name
+    assert rows[0].asDict() == {"a": "1", "_c1": "x;y", "c": "3"}  # quoted separator stays in the field
+    assert rows[1].asDict() == {"a": "4", "_c1": "5", "c": None}  # short row: missing field is null

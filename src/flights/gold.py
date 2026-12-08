@@ -20,7 +20,8 @@ from pyspark.sql import functions as F
 
 from flights.aerodromes import coverage
 from flights.config import GOLD_LINE_TYPES, MIN_ROUTE_FLIGHTS
-from flights.tables import read_table
+from flights.spark import cached
+from flights.tables import read_gold, read_table, write_gold
 
 
 def reliable(column: str) -> Column:
@@ -183,11 +184,8 @@ def run_gold(spark: SparkSession, source: str, aerodromes: str, target_for: Call
     flights = read_table(spark, source)
     coverage(filter_scope(flights), registry)
     # read once per table: caching avoids re-reading and re-joining
-    silver = add_airport_info(flights, registry).cache()
-    for name, build in GOLD_TABLES.items():
-        table = build(silver)
-        # Gold tables are small: a single file is easier to load into BigQuery or open with pandas.
-        # Plain Parquet on purpose (not Delta): see tables.py
-        table.coalesce(1).write.mode("overwrite").parquet(target_for(name))
-        print(f"[gold] {name}: {table.count():,} rows")
-    silver.unpersist()
+    with cached(add_airport_info(flights, registry)) as silver:
+        for name, build in GOLD_TABLES.items():
+            table = build(silver)
+            write_gold(table, target_for(name))
+            print(f"[gold] {name}: {read_gold(spark, target_for(name)).count():,} rows")

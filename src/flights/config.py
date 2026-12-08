@@ -1,7 +1,11 @@
 """Pipeline path configuration.
 
-The same code runs locally (base = "data") or on GCP (base = "gs://my-bucket").
-Only the base path changes: the folder layout is always the same.
+The same code runs locally (base = "data"), on GCP (base = "gs://my-bucket") or on Databricks
+(base = "/Volumes/catalog/schema/volume"). Only the base path changes: the folder layout is the same.
+
+On Databricks the tables are not folders but Unity Catalog tables: pass `tables="catalog.schema"`
+and every layer after the raw files becomes a table name (e.g. workspace.brazil_flights.silver_flights).
+Raw CSVs always stay files, under `base`.
 """
 
 from dataclasses import dataclass
@@ -10,9 +14,14 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Paths:
     base: str
+    tables: str | None = None  # "catalog.schema" -> Unity Catalog table names instead of folders
 
     def _join(self, *parts: str) -> str:
         return "/".join([self.base.rstrip("/"), *parts])
+
+    def _table(self, layer: str, name: str) -> str:
+        """data/silver/flights (folder) or catalog.schema.silver_flights (Unity Catalog table)."""
+        return f"{self.tables}.{layer}_{name}" if self.tables else self._join(layer, name)
 
     @property
     def raw(self) -> str:
@@ -26,22 +35,22 @@ class Paths:
 
     @property
     def bronze(self) -> str:
-        """Raw data stored as Parquet, every column as string."""
-        return self._join("bronze", "vra")
+        """Raw data stored as a Delta table, every column as string."""
+        return self._table("bronze", "vra")
 
     @property
     def silver(self) -> str:
         """Clean, typed data with derived columns."""
-        return self._join("silver", "flights")
+        return self._table("silver", "flights")
 
     @property
     def silver_aerodromes(self) -> str:
         """Clean aerodrome registry: one row per ICAO code, used to enrich Gold."""
-        return self._join("silver", "aerodromes")
+        return self._table("silver", "aerodromes")
 
     def gold(self, table: str) -> str:
         """Aggregated tables, ready for analysis."""
-        return self._join("gold", table)
+        return self._table("gold", table)
 
 
 # Departure delay (in minutes) above which a flight counts as "delayed".

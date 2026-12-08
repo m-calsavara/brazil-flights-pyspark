@@ -144,7 +144,7 @@ def test_cross_month_duplicate_resolved_deterministically(spark):
 
     schema = (
         "ref_month string, airline string, flight_number string, origin string, destination string, "
-        "scheduled_departure timestamp, actual_departure timestamp"
+        "scheduled_departure timestamp_ntz, actual_departure timestamp_ntz"
     )
     rows = [
         ("2025-07", "AAA", "9", "SBGR", "SBRJ", None, datetime(2025, 8, 1, 0, 20)),

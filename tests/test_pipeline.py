@@ -111,3 +111,28 @@ def test_incremental_warns_about_cross_month_duplicates(spark, paths, capsys):
     incoming = silver.filter("flight_number = '1101'").withColumn("ref_month", F.lit("2025-01"))
     assert warn_cross_month_duplicates(silver, incoming, ["2025-01"]) == 1
     assert "also exist in another month" in capsys.readouterr().out
+
+
+def test_pipeline_with_catalog_tables(spark, paths, tmp_path):
+    """Databricks mode: layers are catalog tables (schema.table) instead of folders. Locally the
+    schema lives in Spark's built-in catalog; on Databricks it is a Unity Catalog schema."""
+    schema = "flights_test"
+    spark.sql(f"CREATE DATABASE IF NOT EXISTS {schema} LOCATION '{tmp_path / 'warehouse'}'")
+    try:
+        tables = Paths(paths.base, tables=schema)
+        assert tables.silver == "flights_test.silver_flights"
+        assert tables.raw == paths.raw  # raw CSVs stay files
+
+        run_bronze(spark, tables.raw, tables.bronze)
+        run_silver(spark, tables.bronze, tables.silver)
+        run_aerodromes(spark, tables.raw_aerodromes, tables.silver_aerodromes)
+        run_gold(spark, tables.silver, tables.silver_aerodromes, tables.gold)
+        assert spark.read.table("flights_test.gold_airline_punctuality").filter("airline = 'AAA'").count() > 0
+
+        republish_march(tmp_path / "raw" / "vra")
+        run_bronze(spark, tables.raw, tables.bronze, months=["2025-03"])
+        run_silver(spark, tables.bronze, tables.silver, months=["2025-03"])
+        assert last_operation(spark, tables.silver)["operation"] == "MERGE"
+        assert spark.sql(f"SELECT * FROM {tables.silver} VERSION AS OF 0").count() == 9
+    finally:
+        spark.sql(f"DROP DATABASE IF EXISTS {schema} CASCADE")

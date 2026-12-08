@@ -1,0 +1,63 @@
+# Databricks Asset Bundle: the Databricks side of the project, as code.
+# `databricks bundle deploy` creates the schema, the volume and the job below, and uploads the code.
+# Step by step (Free Edition, no cloud account needed): docs/databricks.md
+#
+# The workspace address is NOT stored here: the CLI takes it from your profile
+# (`databricks auth login --host https://<your-workspace>.cloud.databricks.com`).
+
+bundle:
+  name: brazil-flights-pyspark
+
+variables:
+  catalog:
+    description: Unity Catalog catalog ("workspace" is the one Free Edition creates)
+    default: workspace
+  schema:
+    description: Schema for the pipeline tables and the raw-files volume
+    default: brazil_flights
+
+targets:
+  # No `mode: development` on purpose: it would prefix the schema with the user name, and the
+  # table names would no longer match the --tables argument below.
+  free:
+    default: true
+
+resources:
+  schemas:
+    brazil_flights:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: ANAC scheduled flights (VRA), medallion pipeline. Tables bronze_*, silver_*, gold_*.
+
+  volumes:
+    files:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.brazil_flights.name}
+      name: files
+      volume_type: MANAGED
+      comment: Raw ANAC CSVs (raw/vra, raw/aerodromes), uploaded with the Databricks CLI.
+
+  jobs:
+    pipeline:
+      name: brazil-flights-pipeline
+      parameters:
+        - name: months
+          default: "" # blank = full refresh; e.g. 2025-12 or 2025-11,2025-12 = incremental MERGE
+      tasks:
+        - task_key: pipeline
+          environment_key: default
+          spark_python_task:
+            python_file: ./jobs/run_pipeline.py
+            parameters:
+              - --base
+              - /Volumes/${var.catalog}/${var.schema}/files
+              - --tables
+              - ${var.catalog}.${var.schema}
+              - --months
+              - "{{job.parameters.months}}"
+      environments:
+        # Serverless (the only compute in Free Edition). Environment 4 = Python 3.12 and Spark 4,
+        # the same versions as the Docker image. No dependencies: Spark and Delta come with the platform.
+        - environment_key: default
+          spec:
+            environment_version: "4"
